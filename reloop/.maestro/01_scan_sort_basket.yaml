@@ -1,0 +1,36 @@
+# Scan (manual entry) -> material breakdown -> verified guide -> basket.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- assertVisible: "What are you getting rid of?"
+- tapOn: "Scan an item"
+# Camera permission (first run only).
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- tapOn: "Enter manually|Choose manually"
+- assertVisible: "Confirm the item"
+- tapOn: "Plastic drink bottle"
+- assertVisible: "1. Body, PET 1, Confirmed.*"
+- assertVisible: "2. Cap, PP 5, Estimate"
+- tapOn: "Select part 3"
+- scrollUntilVisible:
+    element: "3. Sleeve, Film, Estimate, selected"
+    centerElement: true
+- scrollUntilVisible:
+    element: "See how to sort"
+    centerElement: true
+- tapOn: "See how to sort"
+- assertVisible: "Sort this plastic drink bottle"
+- assertVisible: "Recycle curbside"
+- tapOn: "Local rule and source"
+- assertVisible: "Verified · Mecklenburg County, NC"
+- scrollUntilVisible:
+    element: "Add to recycling basket|In basket.*"
+    centerElement: true
+- tapOn: "Add to recycling basket|In basket.*"
+- assertVisible: "In basket \\(\\d+\\).*"
+- takeScreenshot: .maestro/screens/01_guide

@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "ReLoop",
+    "slug": "reloop",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "reloop",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.reloop.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "ReLoop uses the camera to scan barcodes and photograph products.",
+        "NSLocationWhenInUseUsageDescription": "ReLoop uses your location to find compatible drop-off points and plan routes.",
+        "NSPhotoLibraryUsageDescription": "ReLoop lets you pick a product photo to identify."
+      },
+      "config": {
+        "googleMapsApiKey": ""
+      }
+    },
+    "android": {
+      "package": "com.reloop.app",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": ""
+        }
+      }
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ReLoop uses the camera to scan barcodes and photograph products."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "ReLoop uses your location to find compatible drop-off points."
+        }
+      ],
+      "expo-asset"
+    ]
+  }
+}

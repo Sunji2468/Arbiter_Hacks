@@ -1,0 +1,45 @@
+# Brand search against live Open Food Facts: success, variant pick, barcode, empty results.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- tapOn: "Search items"
+- assertVisible: "Search by brand, product or barcode"
+# Empty results
+- inputText: "zzqxv nonexistent brand"
+- extendedWaitUntil:
+    visible: "No brand products for.*"
+    timeout: 20000
+- tapOn: "Clear search"
+# Barcode (exact match)
+- inputText: "87170146"
+- extendedWaitUntil:
+    visible: "Pepsi Max Can 330ml.*"
+    timeout: 20000
+- tapOn: "Pepsi Max Can 330ml.*"
+- extendedWaitUntil:
+    visible: "Parts and materials"
+    timeout: 20000
+- assertVisible: ".*Barcode 87170146"
+- scrollUntilVisible:
+    element: "1. Can body, Aluminum, Database-reported.*"
+    centerElement: true
+- scrollUntilVisible:
+    element: "2. Pull tab, Aluminum, Estimate.*"
+    centerElement: true
+- takeScreenshot: .maestro/screens/06_brand_breakdown
+- scrollUntilVisible:
+    element: "See how to sort"
+    centerElement: true
+- tapOn: "See how to sort"
+- assertVisible: "Recycle curbside"
+- tapOn: "Go back"
+- tapOn: "Go back"
+# Natural language with duplicates
+- tapOn: "Clear search"
+- inputText: "I have an empty pepsi can"
+- extendedWaitUntil:
+    visible: "Brand products"
+    timeout: 20000
+- assertVisible: "Pick the exact size and barcode you have."
+- takeScreenshot: .maestro/screens/06_brand_results

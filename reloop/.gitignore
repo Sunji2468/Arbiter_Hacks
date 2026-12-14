@@ -1,0 +1,24 @@
+node_modules/
+.expo/
+dist/
+web-build/
+ios/
+android/
+*.log
+.DS_Store
+
+# Secrets: never commit real keys. .env.example (empty placeholders) is committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+*.jks
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# Test output
+.maestro/screens/

@@ -1,0 +1,17 @@
+# Community post + product library.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Community"
+- assertVisible: "Your community"
+- tapOn: "New post"
+- tapOn: "Post text.*"
+- inputText: "Where can I drop off styrofoam?"
+- tapOn: "Post"
+- assertVisible: "Where can I drop off styrofoam?"
+- tapOn: "Home"
+- tapOn: "See all products"
+- assertVisible: "My products"
+- tapOn: "Recent.*"
+- assertVisible: "Old laptop.*"
+- takeScreenshot: .maestro/screens/05_library

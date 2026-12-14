@@ -1,0 +1,29 @@
+# Compost questionnaire -> plan -> scrap log.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Compost"
+- tapOn: ".*compost setup"
+- tapOn: "House"
+- tapOn: "Yes"
+- tapOn: "Small space"
+- scrollUntilVisible:
+    element: "Continue"
+    centerElement: true
+- tapOn: "Continue"
+- assertVisible: "Your compost plan"
+- assertVisible: "Enclosed backyard bin"
+- scrollUntilVisible:
+    element: "Log scraps, reminders and troubleshooting"
+    centerElement: true
+- tapOn: "Log scraps, reminders and troubleshooting"
+- tapOn: "Log Fruit & veg scraps"
+- tapOn: "Log Dry leaves"
+- tapOn: "Log Dry leaves"
+- assertVisible: "Green / brown balance · 14 days"
+- scrollUntilVisible:
+    element: "Smells rotten or like ammonia"
+    centerElement: true
+- tapOn: "Smells rotten or like ammonia"
+- assertVisible: ".*Mix in browns and turn the pile to let air in."
+- takeScreenshot: .maestro/screens/04_compost

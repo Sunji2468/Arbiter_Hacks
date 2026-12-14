@@ -1,0 +1,33 @@
+# Items needing special disposal -> basket split -> route plan with closed-facility handling.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- tapOn: "Search items"
+- inputText: "laptop"
+- tapOn: "Old laptop.*"
+- scrollUntilVisible:
+    element: "See how to sort"
+    centerElement: true
+- tapOn: "See how to sort"
+- assertVisible: "Drop off at a full-service center"
+- scrollUntilVisible:
+    element: "Add to recycling basket|In basket.*"
+    centerElement: true
+- tapOn: "Add to recycling basket|In basket.*"
+- scrollUntilVisible:
+    element: "Go to basket"
+    centerElement: true
+- tapOn: "Go to basket"
+- assertVisible: "My recycling basket"
+- assertVisible: "Needs a drop-off"
+- assertVisible: "Curbside"
+- tapOn: "Plan my route"
+- assertVisible: "Your recycling trip"
+- tapOn: "Saturday 9 a.m."
+- extendedWaitUntil:
+    visible: "Items covered.*"
+    timeout: 20000
+- assertVisible: "Estimated straight-line distances"
+- assertVisible: ".*Disposal and Recycling Center"
+- takeScreenshot: .maestro/screens/02_route

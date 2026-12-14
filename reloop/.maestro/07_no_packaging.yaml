@@ -1,0 +1,20 @@
+# Product with no packaging data: estimates only, no firm recycling answer.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- tapOn: "Search items"
+- inputText: "4062139017416"
+- extendedWaitUntil:
+    visible: "Pepsi 330ml Can.*"
+    timeout: 20000
+- tapOn: "Pepsi 330ml Can.*"
+- extendedWaitUntil:
+    visible: "No packaging data · typical parts shown"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "See how to sort"
+    centerElement: true
+- tapOn: "See how to sort"
+- assertVisible: "Check the label first"
+- takeScreenshot: .maestro/screens/07_no_packaging

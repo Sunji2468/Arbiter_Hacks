@@ -1,0 +1,22 @@
+# Explore official facilities, open details, file a community report.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Explore"
+- tapOn: "E-waste"
+- tapOn: "Compost Central Disposal and Recycling Center, .* miles.*"
+- assertVisible: "Official information"
+- assertVisible: "140 Valleydale Rd, Charlotte, NC 28214"
+- scrollUntilVisible:
+    element: "Report a problem"
+    centerElement: true
+- tapOn: "Report a problem"
+- tapOn: "Wrong opening hours"
+- tapOn: "Report details.*"
+- inputText: "Closes at 3 on Saturdays"
+- tapOn: "Send report"
+- assertVisible: "Thanks for the report"
+- tapOn: "Done"
+- assertVisible: "Wrong opening hours"
+- assertVisible: "Unverified"
+- takeScreenshot: .maestro/screens/03_report
