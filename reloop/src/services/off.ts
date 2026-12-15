@@ -11,11 +11,19 @@
 
 export const OFF_USER_AGENT = 'ReLoop/1.0 (hackathon app; https://github.com/Sunji2468/Arbiter_Hacks)';
 const SEARCH_URL = 'https://search.openfoodfacts.org/search';
-const PRODUCT_URL = 'https://world.openfoodfacts.org/api/v2/product';
-const HIT_FIELDS = 'code,product_name,brands,quantity,packagings,image_front_small_url,image_front_url,countries_tags';
-const PRODUCT_FIELDS = 'code,product_name,brands,quantity,packagings,packagings_complete,packaging_tags,image_front_url,image_front_small_url,data_sources_tags,last_modified_t';
+const HIT_FIELDS = 'code,product_name,brands,quantity,packagings,image_front_small_url,image_front_url,categories_tags';
+const PRODUCT_FIELDS = 'code,product_name,brands,quantity,packagings,packagings_complete,packaging_tags,image_front_url,image_front_small_url,data_sources_tags,last_modified_t,categories_tags';
 
-export type OffErrorKind = 'network' | 'rate_limited' | 'server' | 'not_found' | 'aborted';
+/** The three free Open * Facts databases. Same API and licences (ODbL data, CC BY-SA photos). */
+export type Db = 'food' | 'beauty' | 'products';
+export const DBS: Record<Db, { label: string; short: string; host: string; search: 'searchalicious' | 'cgi' }> = {
+  food: { label: 'Open Food Facts', short: 'Food & drink', host: 'world.openfoodfacts.org', search: 'searchalicious' },
+  beauty: { label: 'Open Beauty Facts', short: 'Beauty', host: 'world.openbeautyfacts.org', search: 'cgi' },
+  products: { label: 'Open Products Facts', short: 'Products', host: 'world.openproductsfacts.org', search: 'cgi' },
+};
+export const DB_ORDER: Db[] = ['food', 'beauty', 'products'];
+
+export type OffErrorKind = 'network' | 'rate_limited' | 'server' | 'not_found' | 'aborted' | 'timeout';
 export class OffError extends Error {
   constructor(public kind: OffErrorKind, message: string, public retryAfterMs?: number) { super(message); }
 }
@@ -33,11 +41,15 @@ export interface OffRawProduct {
   image_front_small_url?: string;
   data_sources_tags?: string[];
   last_modified_t?: number;
-  countries_tags?: string[];
+  categories_tags?: string[];
 }
 
 export interface OffHit {
+  db: Db;
   code: string;
+  categories: string[];
+  /** Search words were not found in the name, brand or categories. */
+  weak?: boolean;
   name: string;
   brands: string[];
   quantity?: string;
@@ -50,14 +62,23 @@ export interface OffHit {
 export interface ParsedQuery { kind: 'barcode' | 'text'; text: string; code?: string; shapeHint?: string }
 
 export interface Deps {
-  fetch: (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; headers: { get(n: string): string | null }; json(): Promise<any> }>;
+  fetch: (url: string, init: { headers: Record<string, string>; signal?: AbortSignal; timeoutMs?: number }) => Promise<{ ok: boolean; status: number; headers: { get(n: string): string | null }; json(): Promise<any> }>;
   now: () => number;
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   random: () => number;
 }
 
 export const defaultDeps: Deps = {
-  fetch: (url, init) => fetch(url, init) as any,
+  // Adds a timeout: the Open Products Facts search can hang for a minute when busy.
+  fetch: (url, init) => {
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    init.signal?.addEventListener('abort', onAbort);
+    const t = setTimeout(() => ctrl.abort(new OffError('timeout', 'Timed out')), init.timeoutMs ?? 10000);
+    return (fetch(url, { headers: init.headers, signal: ctrl.signal }) as any)
+      .catch((e: any) => { throw ctrl.signal.reason instanceof OffError ? ctrl.signal.reason : e; })
+      .finally(() => { clearTimeout(t); init.signal?.removeEventListener('abort', onAbort); });
+  },
   now: () => Date.now(),
   sleep: (ms, signal) => new Promise((resolve, reject) => {
     const t = setTimeout(resolve, ms);
@@ -102,9 +123,11 @@ export function normaliseBrands(b?: string | string[]): string[] {
   return out;
 }
 
-export function toHit(p: OffRawProduct): OffHit {
+export function toHit(p: OffRawProduct, db: Db = 'food'): OffHit {
   const packs = p.packagings ?? [];
   return {
+    db,
+    categories: (p.categories_tags ?? []).map((c) => tagLabel(c).toLowerCase()).slice(0, 8),
     code: p.code,
     name: (p.product_name ?? '').trim() || 'Unnamed product',
     brands: normaliseBrands(p.brands),
@@ -122,9 +145,15 @@ export function toHit(p: OffRawProduct): OffHit {
  */
 export function rankHits(hits: OffHit[], q: ParsedQuery): OffHit[] {
   const words = q.text.split(' ').filter((w) => w.length > 1);
+  const matched = (h: OffHit) => {
+    const hay = `${h.name} ${h.brands.join(' ')} ${h.categories.join(' ')}`.toLowerCase();
+    return words.filter((w) => hay.includes(w.replace(/s$/, ''))).length;
+  };
   const score = (h: OffHit) => {
     const hay = `${h.name} ${h.brands.join(' ')}`.toLowerCase();
-    let s = words.reduce((n, w) => n + (hay.includes(w) ? 2 : 0), 0);
+    const cats = h.categories.join(' ');
+    let s = words.reduce((n, w) => n + (hay.includes(w) ? 2 : cats.includes(w.replace(/s$/, '')) ? 1.5 : 0), 0);
+    if (words.length && matched(h) === 0) s -= 4;
     if (q.shapeHint) {
       if (h.shapes.some((x) => x.includes(q.shapeHint!)) || h.name.toLowerCase().includes(q.shapeHint)) s += 3;
       else if (h.shapes.length) s -= 2; // packaging reported and it is a different shape
@@ -137,7 +166,7 @@ export function rankHits(hits: OffHit[], q: ParsedQuery): OffHit[] {
   const seen = new Set<string>();
   return hits
     .filter((h) => !!h.code && !seen.has(h.code) && (seen.add(h.code), true))
-    .map((h, i) => ({ h, i, s: score(h) }))
+    .map((h, i) => ({ h: words.length && matched(h) === 0 ? { ...h, weak: true } : h, i, s: score(h) }))
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map((x) => x.h);
 }
@@ -152,23 +181,27 @@ export function variantLabel(h: OffHit): string {
 
 interface Limits { searchPerMin: number; productPerMin: number; maxWaitMs: number; retries: number; maxRetryAfterMs: number }
 const DEFAULT_LIMITS: Limits = { searchPerMin: 8, productPerMin: 60, maxWaitMs: 4000, retries: 2, maxRetryAfterMs: 8000 };
+const TIMEOUT_MS = { search: 9000, product: 8000 };
 
 export function createOffClient(deps: Deps = defaultDeps, limits: Partial<Limits> = {}) {
   const L = { ...DEFAULT_LIMITS, ...limits };
-  const windows = { search: [] as number[], product: [] as number[] };
+  /** One throttle window per database and request type: each host has its own limits. */
+  const windows = new Map<string, number[]>();
+  const win = (k: string) => windows.get(k) ?? (windows.set(k, []), windows.get(k)!);
   const cache = new Map<string, { at: number; value: unknown }>();
   const inflight = new Map<string, Promise<unknown>>();
   const TTL = { search: 10 * 60_000, product: 60 * 60_000 };
-  let blockedUntil = 0;
+  const blocked = new Map<Db, number>();
 
   /** Sliding-window throttle. Waits briefly for a slot, otherwise fails fast as rate_limited. */
-  async function acquire(kind: 'search' | 'product', signal?: AbortSignal) {
+  async function acquire(db: Db, kind: 'search' | 'product', signal?: AbortSignal) {
     const limit = kind === 'search' ? L.searchPerMin : L.productPerMin;
-    const w = windows[kind];
+    const w = win(`${db}:${kind}`);
     for (;;) {
       const now = deps.now();
-      if (blockedUntil > now) {
-        const wait = blockedUntil - now;
+      const until = blocked.get(db) ?? 0;
+      if (until > now) {
+        const wait = until - now;
         if (wait > L.maxWaitMs) throw new OffError('rate_limited', 'Open Food Facts asked us to slow down.', wait);
         await deps.sleep(wait, signal);
         continue;
@@ -181,22 +214,24 @@ export function createOffClient(deps: Deps = defaultDeps, limits: Partial<Limits
     }
   }
 
-  async function getJson(kind: 'search' | 'product', url: string, signal?: AbortSignal): Promise<any> {
+  async function getJson(db: Db, kind: 'search' | 'product', url: string, signal?: AbortSignal): Promise<any> {
     let attempt = 0;
     for (;;) {
       if (signal?.aborted) throw new OffError('aborted', 'Aborted');
-      await acquire(kind, signal);
+      await acquire(db, kind, signal);
       let res;
       try {
-        res = await deps.fetch(url, { headers: { 'User-Agent': OFF_USER_AGENT, Accept: 'application/json' }, signal });
+        res = await deps.fetch(url, { headers: { 'User-Agent': OFF_USER_AGENT, Accept: 'application/json' }, signal, timeoutMs: TIMEOUT_MS[kind] });
       } catch (e: any) {
-        if (signal?.aborted || e?.name === 'AbortError') throw new OffError('aborted', 'Aborted');
+        if (signal?.aborted) throw new OffError('aborted', 'Aborted');
+        // A slow server is not retried: it would only make the wait longer.
+        if (e instanceof OffError && e.kind === 'timeout') throw e;
         if (attempt++ < L.retries) { await deps.sleep(backoff(attempt), signal); continue; }
         throw new OffError('network', 'Could not reach Open Food Facts.');
       }
       if (res.status === 429) {
         const ra = retryAfterMs(res.headers.get('Retry-After'), deps.now()) ?? backoff(attempt + 1) * 2;
-        blockedUntil = deps.now() + ra;
+        blocked.set(db, deps.now() + ra);
         if (ra > L.maxRetryAfterMs || attempt++ >= L.retries) throw new OffError('rate_limited', 'Open Food Facts asked us to slow down.', ra);
         continue; // acquire() waits out blockedUntil
       }
@@ -228,30 +263,81 @@ export function createOffClient(deps: Deps = defaultDeps, limits: Partial<Limits
     return p;
   }
 
-  /** Full-text search. Empty results are a normal answer, not an error. */
-  async function search(raw: string, signal?: AbortSignal): Promise<OffHit[]> {
+  function searchUrl(db: Db, text: string) {
+    if (DBS[db].search === 'searchalicious') return `${SEARCH_URL}?q=${encodeURIComponent(text)}&page_size=24&fields=${HIT_FIELDS}`;
+    return `https://${DBS[db].host}/cgi/search.pl?search_terms=${encodeURIComponent(text)}&search_simple=1&action=process&json=1&page_size=20&fields=${HIT_FIELDS}`;
+  }
+
+  /** Full-text search in one database. Empty results are a normal answer, not an error. */
+  async function searchDb(db: Db, raw: string, signal?: AbortSignal): Promise<OffHit[]> {
     const q = parseQuery(raw);
     if (q.kind === 'barcode') {
-      try { return [toHit(await product(q.code!, signal))]; } catch (e) { if (e instanceof OffError && e.kind === 'not_found') return []; throw e; }
+      try { return [toHit(await product(q.code!, signal, db), db)]; } catch (e) { if (e instanceof OffError && e.kind === 'not_found') return []; throw e; }
     }
     if (q.text.length < 2) return [];
-    const url = `${SEARCH_URL}?q=${encodeURIComponent(q.text)}&page_size=24&fields=${HIT_FIELDS}`;
-    const json = await cached(`s:${q.text}`, TTL.search, () => getJson('search', url, signal));
-    const hits: OffHit[] = ((json?.hits ?? []) as OffRawProduct[]).filter((p) => p?.code).map(toHit);
-    return rankHits(hits, q);
+    const json = await cached(`s:${db}:${q.text}`, TTL.search, () => getJson(db, 'search', searchUrl(db, q.text), signal));
+    const list: OffRawProduct[] = (json?.hits ?? json?.products ?? []).filter((p: OffRawProduct) => p?.code);
+    return rankHits(list.map((p) => toHit(p, db)), q);
+  }
+
+  /** Food search (kept for callers that only want Open Food Facts). */
+  const search = (raw: string, signal?: AbortSignal) => searchDb('food', raw, signal);
+
+  /**
+   * Searches every database in parallel. One slow or failing database does not hide the others:
+   * each reports its own status. Barcodes are looked up across databases in turn.
+   */
+  async function searchAll(raw: string, signal?: AbortSignal): Promise<{ hits: OffHit[]; status: Record<Db, 'ok' | OffErrorKind> }> {
+    const q = parseQuery(raw);
+    const status = { food: 'ok', beauty: 'ok', products: 'ok' } as Record<Db, 'ok' | OffErrorKind>;
+    if (q.kind === 'barcode') {
+      try {
+        const found = await productAny(q.code!, signal);
+        return { hits: [toHit(found.raw, found.db)], status };
+      } catch (e) {
+        if (e instanceof OffError && e.kind !== 'not_found') { DB_ORDER.forEach((d) => (status[d] = e.kind)); throw e; }
+        return { hits: [], status };
+      }
+    }
+    const settled = await Promise.allSettled(DB_ORDER.map((d) => searchDb(d, raw, signal)));
+    const hits: OffHit[] = [];
+    settled.forEach((r, i) => {
+      if (r.status === 'fulfilled') hits.push(...r.value);
+      else status[DB_ORDER[i]] = r.reason instanceof OffError ? r.reason.kind : 'network';
+    });
+    if (signal?.aborted) throw new OffError('aborted', 'Aborted');
+    if (DB_ORDER.every((d) => status[d] !== 'ok')) {
+      const kinds = DB_ORDER.map((d) => status[d]);
+      throw new OffError(kinds.includes('rate_limited') ? 'rate_limited' : kinds.includes('network') ? 'network' : (kinds[0] as OffErrorKind), 'All product databases failed.');
+    }
+    return { hits: rankHits(hits, q), status };
   }
 
   /** Exact product by barcode. Rejects a response whose barcode does not match the request. */
-  async function product(code: string, signal?: AbortSignal): Promise<OffRawProduct> {
-    const url = `${PRODUCT_URL}/${encodeURIComponent(code)}.json?fields=${PRODUCT_FIELDS}`;
-    const json = await cached(`p:${code}`, TTL.product, () => getJson('product', url, signal));
+  async function product(code: string, signal?: AbortSignal, db: Db = 'food'): Promise<OffRawProduct> {
+    const url = `https://${DBS[db].host}/api/v2/product/${encodeURIComponent(code)}.json?fields=${PRODUCT_FIELDS}`;
+    const json = await cached(`p:${db}:${code}`, TTL.product, () => getJson(db, 'product', url, signal));
     const p: OffRawProduct | undefined = json?.product;
     if (json?.status !== 1 || !p) throw new OffError('not_found', 'No product with this barcode.');
     if (!p.code || !sameBarcode(p.code, code)) throw new OffError('not_found', 'The database returned a different product.');
     return p;
   }
 
-  return { search, product, _cacheSize: () => cache.size };
+  /** Barcode lookup across food, beauty and general products, in that order. */
+  async function productAny(code: string, signal?: AbortSignal, prefer?: Db): Promise<{ raw: OffRawProduct; db: Db }> {
+    const order = prefer ? [prefer, ...DB_ORDER.filter((d) => d !== prefer)] : DB_ORDER;
+    let lastError: OffError | null = null;
+    for (const db of order) {
+      try { return { raw: await product(code, signal, db), db }; } catch (e) {
+        if (!(e instanceof OffError)) throw e;
+        if (e.kind === 'aborted') throw e;
+        if (e.kind !== 'not_found') lastError = e;
+      }
+    }
+    throw lastError ?? new OffError('not_found', 'No product with this barcode.');
+  }
+
+  return { search, searchDb, searchAll, product, productAny, _cacheSize: () => cache.size };
 }
 
 function retryAfterMs(h: string | null, now: number): number | undefined {
@@ -265,4 +351,4 @@ function retryAfterMs(h: string | null, now: number): number | undefined {
 /** Shared app instance. */
 export const off = createOffClient();
 
-export const offProductUrl = (code: string) => `https://world.openfoodfacts.org/product/${code}`;
+export const offProductUrl = (code: string, db: Db = 'food') => `https://${DBS[db].host}/product/${code}`;

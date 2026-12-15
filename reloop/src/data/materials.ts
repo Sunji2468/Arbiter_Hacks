@@ -47,6 +47,10 @@ export const STREAM_LABELS: Record<Stream, string> = {
   battery: 'Batteries',
   textile: 'Textiles',
   hazardous: 'Household hazardous',
+  appliance: 'Appliances',
+  scrap_metal: 'Scrap metal',
+  construction: 'Construction debris',
+  wood: 'Clean wood',
 };
 
 export const RESIN_NOTE =

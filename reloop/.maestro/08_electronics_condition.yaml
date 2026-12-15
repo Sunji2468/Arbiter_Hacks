@@ -1,0 +1,30 @@
+# Laptop teardown: exploded 3D, battery safety guidance, condition question puts reuse first.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- tapOn: "Search items"
+- inputText: "laptop"
+- tapOn: "Laptop, common item"
+- extendedWaitUntil:
+    visible: "Breakdown view"
+    timeout: 20000
+- tapOn: "Breakdown view"
+- extendedWaitUntil:
+    visible: "Select part 3.*"
+    timeout: 40000
+- tapOn: "Select part 3.*"
+- assertVisible: "Battery.*Expand parts and materials"
+- tapOn: ".*Expand parts and materials"
+- scrollUntilVisible:
+    element: "Before you hand it in"
+    centerElement: true
+- assertVisible: "Only if it comes out easily"
+- takeScreenshot: .maestro/screens/08_laptop_battery
+- tapOn: "How to recycle"
+- assertVisible: "Does it still work?"
+- tapOn: "It works"
+- assertVisible: "Reuse it first"
+- tapOn: "It's broken"
+- assertVisible: "Check if it can be repaired"
+- assertVisible: "Protect your data"

@@ -14,7 +14,8 @@ export async function identifyBarcode(code: string): Promise<IdentifyResult> {
   const local = findByBarcode(code);
   if (local) return { status: 'found', product: local };
   try {
-    return { status: 'found', product: buildProduct(await off.product(code)) };
+    const found = await off.productAny(code);
+    return { status: 'found', product: buildProduct(found.raw, new Date(), found.db) };
   } catch (e) {
     const kind = e instanceof OffError ? e.kind : 'network';
     const message =

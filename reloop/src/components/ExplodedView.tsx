@@ -25,7 +25,7 @@ export function ExplodedView({ components, exploded, selectedId, onSelect }: {
   const anchors = components.map((c) => ({ x: c.exploded.x + c.size.w * 0.85, y: c.exploded.y + c.size.h / 2 }));
 
   return (
-    <View style={{ width: CANVAS, height: CANVAS, alignSelf: 'center' }} accessibilityLabel="Exploded view of product parts">
+    <View style={{ width: CANVAS, height: CANVAS, alignSelf: 'center' }} accessibilityLabel="Breakdown view of product parts">
       <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, opacity: t }}>
         <Svg width={CANVAS} height={CANVAS}>
           {anchors.map((a, i) => (

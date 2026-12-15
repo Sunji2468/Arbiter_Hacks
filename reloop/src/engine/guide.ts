@@ -20,8 +20,16 @@ export function guideSteps(product: Product, region: Region | null): GuideStep[]
     title: product.basketStream === 'battery' ? 'Keep it out of carts' : liquid ? 'Empty it' : 'Prepare it',
     body: main.prep[0] ?? 'Remove any contents.',
   });
+  if (product.components.some((c) => c.recovery)) {
+    const data = product.components.filter((c) => c.recovery?.action === 'protect_data');
+    const reuse = product.components.filter((c) => c.recovery?.action === 'remove_for_reuse');
+    const never = product.components.filter((c) => c.recovery?.safety === 'do_not');
+    if (data.length) steps.push({ icon: 'shield-checkmark-outline', title: 'Protect your data', body: data.map((c) => c.recovery!.note).join(' ') });
+    if (reuse.length) steps.push({ icon: 'hand-left-outline', title: `Optional: keep the ${reuse.map((c) => c.name.toLowerCase()).join(' and ')}`, body: reuse.map((c) => c.recovery!.note).join(' ') });
+    if (never.length) steps.push({ icon: 'flame-outline', title: `Do not remove the ${never.map((c) => c.name.toLowerCase()).join(', ')}`, body: never[0].recovery!.note });
+  }
   for (const c of product.components) {
-    if (c.separation === 'not_required') continue;
+    if (c.separation === 'not_required' || c.recovery || !c.prep[0]) continue;
     steps.push({
       icon: c.separation === 'do_not_separate' ? 'shield-checkmark-outline' : 'ellipse-outline',
       title: c.separation === 'do_not_separate' ? `Leave the ${c.name.toLowerCase()} in place` : `Check the ${c.name.toLowerCase()}`,

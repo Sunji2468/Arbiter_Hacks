@@ -19,6 +19,9 @@ const SRC = {
   hhw: 'https://wipeoutwaste.mecknc.gov/services/household-hazardous-waste-disposal',
   lithium: 'https://wipeoutwaste.mecknc.gov/service/lithium-ion-battery-disposal',
   cups: 'https://news.mecknc.gov/residential-recycling-gets-boost-upgraded-state-art-recycling-facility',
+  /** 2024-25 fee sheet: the most recent published list of C&D details. Fees may have changed. */
+  fees: 'https://meckwowambassador.com/wp-content/uploads/2024/07/ResFees.pdf',
+  feesPage: 'https://wipeoutwaste.mecknc.gov/Fees-Permits-Ordinances',
 };
 
 const rules: Record<Stream, Rule> = {
@@ -72,7 +75,23 @@ const rules: Record<Stream, Rule> = {
   },
   hazardous: {
     kind: 'dropoff', headline: 'Household hazardous waste', sourceUrl: SRC.hhw,
-    note: 'Free at full-service centers for residents. Tell on-site staff when you arrive.',
+    note: 'Free at full-service centers for residents, including latex and oil-based paint up to 100 lbs. Tell on-site staff when you arrive.',
+  },
+  appliance: {
+    kind: 'dropoff', headline: 'Drop off at a full-service center', sourceUrl: SRC.centers,
+    note: 'Stoves, refrigerators, washers, dryers and AC units (white goods) go to the four full-service centers only. Staffed centers do not take them.',
+  },
+  scrap_metal: {
+    kind: 'dropoff', headline: 'Scrap metal at a full-service center', sourceUrl: SRC.centers,
+    note: 'Scrap metal is accepted only at the four full-service centers, never curbside.',
+  },
+  construction: {
+    kind: 'dropoff', headline: 'Construction debris drop-off', sourceUrl: SRC.fees,
+    note: 'Residential construction and demolition debris (drywall, brick, concrete, shingles, carpet) is accepted at full-service centers for a fee. Large loads go to Foxhole Landfill. Fee details are from the 2024-25 fee sheet, so check current fees.',
+  },
+  wood: {
+    kind: 'dropoff', headline: 'Clean wood recycling', sourceUrl: SRC.enhanced,
+    note: 'Pallets, untreated lumber, plywood and wooden furniture go in the wood bins at full-service centers (not North Mecklenburg during construction). First item free for residents. Treated lumber goes to the landfill.',
   },
 };
 
@@ -97,7 +116,7 @@ export const CLOSURES_2026: Closure[] = [
 ];
 
 const CURBSIDE_SET: Stream[] = ['rigid_plastic', 'paper', 'glass', 'metal', 'composite'];
-const FULL_SERVICE: Stream[] = [...CURBSIDE_SET, 'foam', 'plastic_film', 'ewaste', 'battery', 'textile', 'hazardous'];
+const FULL_SERVICE: Stream[] = [...CURBSIDE_SET, 'foam', 'plastic_film', 'ewaste', 'battery', 'textile', 'hazardous', 'appliance', 'scrap_metal', 'construction'];
 const STAFFED: Stream[] = [...CURBSIDE_SET, 'foam', 'battery', 'textile'];
 
 const base = {
@@ -116,26 +135,26 @@ export const MECK_FACILITIES: Facility[] = [
   {
     ...base, id: 'meck-compost-central', name: 'Compost Central Disposal and Recycling Center', category: 'full_service',
     address: '140 Valleydale Rd, Charlotte, NC 28214', position: { lat: 35.2845315, lng: -80.9173534 },
-    accepts: [...FULL_SERVICE, 'organic'], hours: FULL_HOURS, prep: fullPrep, restrictions: fullRestrictions,
+    accepts: [...FULL_SERVICE, 'organic', 'wood'], hours: FULL_HOURS, prep: fullPrep, restrictions: fullRestrictions,
     sourceUrl: 'https://wipeoutwaste.mecknc.gov/facility/compost-central-and-recycling-center',
   },
   {
     ...base, id: 'meck-hickory-grove', name: 'Hickory Grove Disposal and Recycling Center', category: 'full_service',
     address: '8007 Pence Rd, Charlotte, NC 28215', position: { lat: 35.219843, lng: -80.6962033 },
-    accepts: [...FULL_SERVICE, 'organic'], hours: FULL_HOURS, prep: fullPrep, restrictions: fullRestrictions,
+    accepts: [...FULL_SERVICE, 'organic', 'wood'], hours: FULL_HOURS, prep: fullPrep, restrictions: fullRestrictions,
     sourceUrl: 'https://wipeoutwaste.mecknc.gov/facility/hickory-grove-disposal-and-recycling-center',
   },
   {
     ...base, id: 'meck-foxhole', name: 'Foxhole Disposal and Recycling Center', category: 'full_service',
     address: '17131 Lancaster Hwy, Charlotte, NC 28277', position: { lat: 35.0156095, lng: -80.8496474 },
-    accepts: [...FULL_SERVICE, 'organic'], hours: FULL_HOURS, prep: fullPrep, restrictions: fullRestrictions,
+    accepts: [...FULL_SERVICE, 'organic', 'wood'], hours: FULL_HOURS, prep: fullPrep, restrictions: fullRestrictions,
     sourceUrl: 'https://wipeoutwaste.mecknc.gov/facility/foxhole-disposal-and-recycling-center',
   },
   {
     ...base, id: 'meck-north', name: 'North Mecklenburg Disposal and Recycling Center', category: 'full_service',
     address: '12300 N Statesville Rd, Huntersville, NC 28078', position: { lat: 35.3874192, lng: -80.8452813 },
     accepts: FULL_SERVICE, hours: FULL_HOURS, prep: fullPrep,
-    restrictions: [...fullRestrictions, 'Food scraps not listed for this center'],
+    restrictions: [...fullRestrictions, 'Food scraps not listed for this center', 'No wood recycling during construction'],
     sourceUrl: 'https://wipeoutwaste.mecknc.gov/facility/north-mecklenburg-disposal-and-recycling-center',
   },
   {

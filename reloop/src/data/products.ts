@@ -1,4 +1,5 @@
 import type { Component, Product } from '../types';
+import { CATALOG } from './catalog';
 
 type C = Omit<Component, 'assembled' | 'exploded' | 'size'> & {
   a: [number, number]; e: [number, number]; s: [number, number];
@@ -10,9 +11,9 @@ const mk = ({ a, e, s, ...rest }: C): Component => ({
   size: { w: s[0], h: s[1] },
 });
 
-const CATALOG = 'ReLoop catalog: typical packaging for this item type';
+const CATALOG_SOURCE = 'ReLoop catalog: typical packaging for this item type';
 
-export const PRODUCTS: Product[] = [
+const PACKAGING: Product[] = [
   {
     id: 'pet-bottle',
     name: 'Plastic drink bottle',
@@ -52,7 +53,7 @@ export const PRODUCTS: Product[] = [
     barcode: '012000161155',
     basketStream: 'metal',
     art: 'can',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'body', name: 'Can body', material: 'ALUMINUM', shape: 'can',
@@ -61,6 +62,12 @@ export const PRODUCTS: Product[] = [
         prep: ['Empty it.', 'Do not crush if your program sorts by shape.'],
         alternatives: ['Refill station or reusable cup'],
         a: [105, 80], e: [105, 90], s: [90, 150],
+      }),
+      mk({
+        id: 'lid', name: 'Lid', material: 'ALUMINUM', shape: 'lid', withParent: 'body',
+        evidence: 'confirmed', evidenceNote: 'Can ends are aluminum, often a stronger alloy than the body.',
+        separation: 'not_required', prep: ['Leave the lid on the can.'],
+        a: [105, 74], e: [105, 50], s: [90, 20],
       }),
       mk({
         id: 'tab', name: 'Pull tab', material: 'ALUMINUM', shape: 'lid', withParent: 'body',
@@ -75,7 +82,7 @@ export const PRODUCTS: Product[] = [
     name: 'Paper cup',
     basketStream: 'composite',
     art: 'cup',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'cup', name: 'Cup body', material: 'COMPOSITE', shape: 'cup',
@@ -106,7 +113,7 @@ export const PRODUCTS: Product[] = [
     name: 'Cardboard box',
     basketStream: 'paper',
     art: 'box',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'box', name: 'Box', material: 'PAPER', shape: 'box',
@@ -130,7 +137,7 @@ export const PRODUCTS: Product[] = [
     name: 'Household batteries',
     basketStream: 'battery',
     art: 'battery',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'cells', name: 'Battery cells', material: 'BATTERY', shape: 'battery',
@@ -142,35 +149,11 @@ export const PRODUCTS: Product[] = [
     ],
   },
   {
-    id: 'old-laptop',
-    name: 'Old laptop',
-    basketStream: 'ewaste',
-    art: 'laptop',
-    source: CATALOG,
-    components: [
-      mk({
-        id: 'laptop', name: 'Laptop body', material: 'EWASTE', shape: 'laptop',
-        evidence: 'confirmed', evidenceNote: 'Consumer electronics are e-waste.',
-        separation: 'not_required',
-        prep: ['Back up and erase your data first.', 'Leave the internal battery installed.'],
-        alternatives: ['Donate or sell if it still works', 'Manufacturer take-back'],
-        a: [60, 120], e: [60, 130], s: [180, 120],
-      }),
-      mk({
-        id: 'battery', name: 'Internal battery', material: 'BATTERY', shape: 'battery', withParent: 'laptop',
-        evidence: 'estimate', evidenceNote: 'Most laptops have a lithium-ion battery.',
-        separation: 'do_not_separate',
-        prep: ['Do not pry it out. The collection point handles it.'],
-        a: [120, 160], e: [200, 20], s: [60, 50],
-      }),
-    ],
-  },
-  {
     id: 'shopping-bag',
     name: 'Plastic shopping bag',
     basketStream: 'plastic_film',
     art: 'film',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'bag', name: 'Bag', material: 'LDPE', resin: 4, shape: 'film',
@@ -187,7 +170,7 @@ export const PRODUCTS: Product[] = [
     name: 'Glass jar',
     basketStream: 'glass',
     art: 'jar',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'jar', name: 'Jar', material: 'GLASS', shape: 'jar',
@@ -211,7 +194,7 @@ export const PRODUCTS: Product[] = [
     name: 'Clear takeout container',
     basketStream: 'rigid_plastic',
     art: 'tray',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'clamshell', name: 'Clamshell', material: 'PET', resin: 1, shape: 'tray',
@@ -234,7 +217,7 @@ export const PRODUCTS: Product[] = [
     name: 'Food scraps',
     basketStream: 'organic',
     art: 'scraps',
-    source: CATALOG,
+    source: CATALOG_SOURCE,
     components: [
       mk({
         id: 'scraps', name: 'Fruit and vegetable scraps', material: 'ORGANIC', shape: 'scraps',
@@ -247,12 +230,32 @@ export const PRODUCTS: Product[] = [
   },
 ];
 
-export const getProduct = (id: string) => PRODUCTS.find((p) => p.id === id);
+/** Packaging items keep the category 'packaging' unless set. */
+export const PRODUCTS: Product[] = [
+  ...PACKAGING.map((p) => ({ ...p, origin: 'catalog' as const, category: p.category ?? (p.id === 'food-scraps' ? 'food' as const : p.id === 'aa-batteries' ? 'household' as const : 'packaging' as const) })),
+  ...CATALOG,
+];
+
+/** Old ids that moved, so saved baskets and libraries keep working. */
+const ALIASES: Record<string, string> = { 'old-laptop': 'laptop' };
+
+export const getProduct = (id: string) => PRODUCTS.find((p) => p.id === (ALIASES[id] ?? id));
 export const findByBarcode = (code: string) => PRODUCTS.find((p) => p.barcode === code);
+/** Local catalog search over names, keywords, part names and materials. Best matches first. */
 export const searchProducts = (q: string) => {
-  const s = q.trim().toLowerCase();
-  if (!s) return PRODUCTS;
-  return PRODUCTS.filter(
-    (p) => p.name.toLowerCase().includes(s) || p.components.some((c) => c.name.toLowerCase().includes(s) || c.material.toLowerCase().includes(s)),
-  );
+  const words = q.trim().toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+  if (!words.length) return PRODUCTS;
+  const scored = PRODUCTS.map((p) => {
+    const name = p.name.toLowerCase();
+    const kw = (p.keywords ?? []).join(' ').toLowerCase();
+    const parts = p.components.map((c) => `${c.name} ${c.material}`).join(' ').toLowerCase();
+    let s = 0;
+    for (const w of words) {
+      if (name.includes(w)) s += 3;
+      else if (kw.includes(w)) s += 2;
+      else if (parts.includes(w)) s += 1;
+    }
+    return { p, s };
+  }).filter((x) => x.s > 0);
+  return scored.sort((a, b) => b.s - a.s).map((x) => x.p);
 };

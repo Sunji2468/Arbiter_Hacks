@@ -9,7 +9,7 @@ export const PRODUCT_PHOTOS: Record<string, ImageSourcePropType> = {
   'glass-jar': require('../../assets/products/glass-jar.jpg'),
   'cardboard-box': require('../../assets/products/cardboard-box.jpg'),
   'aa-batteries': require('../../assets/products/aa-batteries.jpg'),
-  'old-laptop': require('../../assets/products/old-laptop.jpg'),
+  laptop: require('../../assets/products/old-laptop.jpg'),
   'shopping-bag': require('../../assets/products/shopping-bag.jpg'),
   'food-scraps': require('../../assets/products/food-scraps.jpg'),
   'takeout-container': require('../../assets/products/takeout-container.jpg'),

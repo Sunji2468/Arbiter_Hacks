@@ -10,11 +10,12 @@ appId: host.exp.Exponent
     timeout: 20000
 - tapOn: "Pepsi 330ml Can.*"
 - extendedWaitUntil:
-    visible: "No packaging data · typical parts shown"
+    visible: "Breakdown view"
     timeout: 20000
+- tapOn: ".*Expand parts and materials"
 - scrollUntilVisible:
-    element: "See how to sort"
+    element: "No packaging data · typical parts shown"
     centerElement: true
-- tapOn: "See how to sort"
+- tapOn: "How to recycle"
 - assertVisible: "Check the label first"
 - takeScreenshot: .maestro/screens/07_no_packaging

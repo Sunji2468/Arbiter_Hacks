@@ -13,7 +13,7 @@ export default function HomeScreen() {
   const nav = useNavigation<any>();
   const { recent, product, basket, resolved } = useStore();
   const recentProducts = (recent.length ? recent : PRODUCTS.slice(0, 3).map((p) => p.id))
-    .map(product).filter((p): p is NonNullable<typeof p> => !!p).slice(0, 8);
+    .map(product).filter((p, i, arr): p is NonNullable<typeof p> => !!p && arr.findIndex((x) => x?.id === p.id) === i).slice(0, 8);
   const count = basket.reduce((n, l) => n + l.qty, 0);
   const place = resolved.region?.dataset === 'official' ? 'Charlotte, NC' : resolved.region ? 'Demo City' : 'Set location';
 
@@ -40,7 +40,10 @@ export default function HomeScreen() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <T weight="extrabold" style={{ fontSize: 18 }}>{recent.length ? 'Recently scanned' : 'Common items'}</T>
         <Pressable onPress={() => nav.navigate('Library')} accessibilityRole="button" accessibilityLabel="See all products" hitSlop={8}>
-          <T weight="bold" style={{ color: colors.forest, fontSize: 14 }}>See all →</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <T weight="bold" style={{ color: colors.forest, fontSize: 14 }}>See all</T>
+            <Ionicons name="arrow-forward" size={14} color={colors.forest} />
+          </View>
         </Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>

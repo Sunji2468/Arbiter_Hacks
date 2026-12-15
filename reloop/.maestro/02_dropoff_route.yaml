@@ -5,11 +5,11 @@ appId: host.exp.Exponent
 - tapOn: "Home"
 - tapOn: "Search items"
 - inputText: "laptop"
-- tapOn: "Old laptop.*"
-- scrollUntilVisible:
-    element: "See how to sort"
-    centerElement: true
-- tapOn: "See how to sort"
+- tapOn: "Laptop, common item"
+- extendedWaitUntil:
+    visible: "How to recycle"
+    timeout: 20000
+- tapOn: "How to recycle"
 - assertVisible: "Drop off at a full-service center"
 - scrollUntilVisible:
     element: "Add to recycling basket|In basket.*"

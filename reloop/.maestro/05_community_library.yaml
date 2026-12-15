@@ -5,6 +5,9 @@ appId: host.exp.Exponent
 - tapOn: "Community"
 - assertVisible: "Your community"
 - tapOn: "New post"
+- extendedWaitUntil:
+    visible: "Post text.*"
+    timeout: 10000
 - tapOn: "Post text.*"
 - inputText: "Where can I drop off styrofoam?"
 - tapOn: "Post"

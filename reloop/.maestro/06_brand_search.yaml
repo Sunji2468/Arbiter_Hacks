@@ -4,7 +4,7 @@ appId: host.exp.Exponent
 - runFlow: _open.yaml
 - tapOn: "Home"
 - tapOn: "Search items"
-- assertVisible: "Search by brand, product or barcode"
+- assertVisible: "Search anything you want to get rid of"
 # Empty results
 - inputText: "zzqxv nonexistent brand"
 - extendedWaitUntil:
@@ -20,18 +20,16 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: "Parts and materials"
     timeout: 20000
-- assertVisible: ".*Barcode 87170146"
+- tapOn: ".*Expand parts and materials"
+- assertVisible: "1. Can body, Aluminum, Database-reported.*"
 - scrollUntilVisible:
-    element: "1. Can body, Aluminum, Database-reported.*"
+    element: "2. Pull tab, Aluminum, Estimate.*|3. Pull tab, Aluminum, Estimate.*"
     centerElement: true
 - scrollUntilVisible:
-    element: "2. Pull tab, Aluminum, Estimate.*"
+    element: ".*Barcode 87170146.*"
     centerElement: true
 - takeScreenshot: .maestro/screens/06_brand_breakdown
-- scrollUntilVisible:
-    element: "See how to sort"
-    centerElement: true
-- tapOn: "See how to sort"
+- tapOn: "How to recycle"
 - assertVisible: "Recycle curbside"
 - tapOn: "Go back"
 - tapOn: "Go back"

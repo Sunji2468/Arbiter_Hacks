@@ -74,7 +74,7 @@ test('duplicates: same-name "Pepsi" variants are all kept and distinguishable', 
 
 test('duplicates: repeated barcodes in a response are collapsed', () => {
   const raw = fx('search_pepsi.json').hits.slice(0, 3);
-  const hits = rankHits([...raw, raw[0]].map(toHit), parseQuery('pepsi'));
+  const hits = rankHits([...raw, raw[0]].map((p: any) => toHit(p)), parseQuery("pepsi"));
   assert.equal(hits.length, 3);
 });
 

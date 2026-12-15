@@ -35,12 +35,6 @@
   "license": "CC BY 2.0",
   "url": "https://commons.wikimedia.org/wiki/File:AA_Batteries_(51825378856).jpg"
  },
- "old-laptop": {
-  "title": "2019 ThinkPad T590 (15\").png",
-  "author": "ChrisRebb",
-  "license": "CC BY-SA 4.0",
-  "url": "https://commons.wikimedia.org/wiki/File:2019_ThinkPad_T590_(15%22).png"
- },
  "shopping-bag": {
   "title": "E.Leclerc-plastic-bag-france-1990.jpg",
   "author": "Pinpin",
@@ -58,5 +52,11 @@
   "author": "U.S. Department of Agriculture",
   "license": "CC BY 2.0",
   "url": "https://commons.wikimedia.org/wiki/File:20111012-FNCS-LSC-0019_-_Flickr_-_USDAgov.jpg"
+ },
+ "laptop": {
+  "title": "2019 ThinkPad T590 (15\").png",
+  "author": "ChrisRebb",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:2019_ThinkPad_T590_(15%22).png"
  }
 }

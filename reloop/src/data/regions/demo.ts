@@ -28,13 +28,17 @@ const rules: Record<Stream, Rule> = {
   battery: r('dropoff', 'Drop off at battery collection', 'Demo rule: tape lithium terminals.'),
   textile: r('dropoff', 'Donate or textile bin', 'Demo rule: clean and bagged.'),
   hazardous: r('dropoff', 'Household hazardous waste', 'Demo rule: keep in original containers.'),
+  appliance: r('dropoff', 'Drop off appliances', 'Demo rule: appliances go to the scrap yard.'),
+  scrap_metal: r('dropoff', 'Drop off scrap metal', 'Demo rule: scrap metal goes to the scrap yard.'),
+  construction: r('dropoff', 'Construction debris drop-off', 'Demo rule: small loads only.'),
+  wood: r('dropoff', 'Clean wood drop-off', 'Demo rule: untreated wood only.'),
 };
 
 const base = { jurisdiction: 'Demo City (fictional)', source: 'ReLoop demo data', sourceUrl: DEMO_SRC, verifiedAt: 'n/a', dataset: 'demo' as const };
 
 export const DEMO_FACILITIES: Facility[] = [
   { ...base, id: 'd1', name: 'Rivermere Recycling Center', category: 'municipal', position: { lat: 35.233, lng: -80.852 },
-    address: '120 River Rd (fictional)', accepts: ['rigid_plastic', 'paper', 'glass', 'metal', 'battery', 'ewaste'],
+    address: '120 River Rd (fictional)', accepts: ['rigid_plastic', 'paper', 'glass', 'metal', 'battery', 'ewaste', 'appliance', 'scrap_metal', 'construction', 'wood'],
     prep: ['Clean and dry'], restrictions: ['No loose plastic bags'], hours: h(MON_SAT, 8, 17), residential: true, feeUsd: 0 },
   { ...base, id: 'd2', name: 'College Hill Materials Hub', category: 'film', position: { lat: 35.251, lng: -80.81 },
     address: '48 College Ave (fictional)', accepts: ['plastic_film', 'paper', 'ewaste'],
@@ -55,7 +59,7 @@ export const DEMO_FACILITIES: Facility[] = [
     address: '31 Elm St (fictional)', accepts: ['battery', 'hazardous'],
     prep: ['Keep products in original containers'], restrictions: [], hours: h([6], 9, 15), residential: true, feeUsd: 0 },
   { ...base, id: 'd8', name: 'Westbrook Scrap Yard', category: 'metal', position: { lat: 35.205, lng: -80.86 },
-    address: '900 Industrial Way (fictional)', accepts: ['metal', 'ewaste'],
+    address: '900 Industrial Way (fictional)', accepts: ['metal', 'ewaste', 'appliance', 'scrap_metal'],
     prep: [], restrictions: ['Commercial accounts only'], hours: h(WEEKDAYS, 7, 15), residential: false, feeUsd: 5 },
 ];
 

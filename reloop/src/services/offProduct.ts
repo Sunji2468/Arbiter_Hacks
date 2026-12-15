@@ -1,7 +1,7 @@
 import type { Component, Evidence, MaterialId, Product, ShapeKind, Stream } from '../types';
 import { MATERIALS } from '../data/materials';
 import { getProduct } from '../data/products';
-import { normaliseBrands, offProductUrl, tagLabel, type OffPackaging, type OffRawProduct } from './off';
+import { normaliseBrands, offProductUrl, tagLabel, type Db, type OffPackaging, type OffRawProduct } from './off';
 
 type Role = 'container' | 'closure' | 'label' | 'part';
 
@@ -74,6 +74,32 @@ const NAME_HINTS: [RegExp, ShapeKind][] = [
 /** Roles of template parts, by component id. */
 const TEMPLATE_ROLE: Record<string, Role> = { body: 'container', jar: 'container', cup: 'container', box: 'container', clamshell: 'container', bag: 'container', cap: 'closure', lid: 'closure', tab: 'closure', sleeve: 'label', sticker: 'label', tape: 'label' };
 
+/**
+ * Whole-product templates chosen from the database's category tags or the product name.
+ * Devices use the catalog teardown; cosmetics use the typical container for that product type.
+ */
+const PRODUCT_TEMPLATES: [RegExp, string][] = [
+  [/laptop|notebook|macbook|chromebook|ultrabook/, 'laptop'],
+  [/smartphone|mobile-phone|mobile phone|iphone|cell-phone/, 'smartphone'],
+  [/television|\btvs?\b|monitor|computer-monitor/, 'tv'],
+  [/microwave/, 'microwave'],
+  [/refrigerator|fridge|freezer/, 'fridge'],
+  [/mascara/, 'mascara'],
+  [/lipstick|lip-balm|lip balm|lip-gloss/, 'lipstick'],
+  [/nail-polish|nail polish|nail-varnish|polish-remover/, 'nail-polish'],
+  [/shampoo|conditioner|shower-gel|body-wash|liquid-soap|hand-soap|lotion|body-milk/, 'pump-bottle'],
+  [/laundry|detergent/, 'detergent-jug'],
+  [/clothing|t-shirt|shirts|trousers|jeans|dresses/, 'clothing'],
+  [/shoes|sneakers|boots|footwear/, 'shoes'],
+  [/paints?\b|wall-paint/, 'paint-can'],
+];
+const DEVICE_TEMPLATES = new Set(['laptop', 'smartphone', 'tv', 'microwave', 'fridge', 'clothing', 'shoes']);
+
+export function productTemplate(name: string, categories: string[] = []): string | undefined {
+  const hay = `${categories.join(' ')} ${name}`.toLowerCase();
+  return PRODUCT_TEMPLATES.find(([re]) => re.test(hay))?.[1];
+}
+
 const EXTRA_SLOTS = [{ x: 200, y: 22 }, { x: 200, y: 230 }, { x: 16, y: 22 }, { x: 16, y: 236 }, { x: 110, y: 250 }];
 
 interface Part { role: Role; kind: ShapeKind; label: string; material: MaterialId; raw: string; evidence: Evidence }
@@ -86,7 +112,9 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * Parts of that template that were not reported are included as estimates, unless contributors
  * marked the packaging list complete.
  */
-export function buildProduct(p: OffRawProduct, now = new Date()): Product {
+export function buildProduct(p: OffRawProduct, now = new Date(), db: Db = 'food'): Product {
+  const whole = productTemplate(p.product_name ?? '', p.categories_tags);
+  if (whole && DEVICE_TEMPLATES.has(whole)) return buildFromWholeTemplate(p, whole, now, db);
   const producer = (p.data_sources_tags ?? []).some((t) => t.startsWith('producer'));
   const reportedEvidence: Evidence = producer ? 'manufacturer' : 'database';
   const brands = normaliseBrands(p.brands);
@@ -101,7 +129,7 @@ export function buildProduct(p: OffRawProduct, now = new Date()): Product {
 
   const body = parts.find((x) => x.role === 'container');
   const hintKind = body?.kind ?? NAME_HINTS.find(([re]) => re.test(`${name} ${p.quantity ?? ''}`))?.[1];
-  const template = hintKind && TEMPLATE_FOR[hintKind] ? getProduct(TEMPLATE_FOR[hintKind]!) : undefined;
+  const template = (whole && !body ? getProduct(whole) : undefined) ?? (hintKind && TEMPLATE_FOR[hintKind] ? getProduct(TEMPLATE_FOR[hintKind]!) : undefined);
 
   const note = (pt: Part) =>
     pt.evidence === 'unknown'
@@ -182,17 +210,64 @@ export function buildProduct(p: OffRawProduct, now = new Date()): Product {
     basketStream,
     art: main.shape,
     components,
-    source: 'Open Food Facts',
-    sourceUrl: offProductUrl(p.code),
+    category: template?.category ?? (db === 'beauty' ? 'cosmetics' : db === 'food' ? 'packaging' : 'household'),
+    condition: template?.condition ?? (db === 'beauty' ? 'container' : undefined),
+    model: template?.model ?? MODEL_FOR[main.shape],
+    source: SOURCE_LABEL[db],
+    sourceUrl: offProductUrl(p.code, db),
     off: {
+      database: db,
       barcode: p.code,
       brand: brands.join(', ') || undefined,
       quantity: p.quantity?.trim() || undefined,
       imageUrl: p.image_front_url ?? p.image_front_small_url,
-      productUrl: offProductUrl(p.code),
+      productUrl: offProductUrl(p.code, db),
       dataSource: producer ? 'manufacturer' : 'community',
       packagingComplete: complete,
       templateOnly: parts.length === 0,
+      fetchedAt: now.toISOString().slice(0, 10),
+    },
+  };
+}
+
+const SOURCE_LABEL: Record<Db, string> = { food: 'Open Food Facts', beauty: 'Open Beauty Facts', products: 'Open Products Facts' };
+const MODEL_FOR: Partial<Record<ShapeKind, Product['model']>> = { can: 'can', bottle: 'bottle', jar: 'jar', cup: 'cup', box: 'box', tray: 'tray' };
+
+/**
+ * Devices and textiles: the database tells us what the product is (its category), so the main part is
+ * database-reported. Internal parts come from the catalog teardown and stay estimates.
+ */
+function buildFromWholeTemplate(p: OffRawProduct, templateId: string, now: Date, db: Db): Product {
+  const t = getProduct(templateId)!;
+  const producer = (p.data_sources_tags ?? []).some((x) => x.startsWith('producer'));
+  const category = tagLabel((p.categories_tags ?? []).slice(-1)[0]) || t.name.toLowerCase();
+  const components = t.components.map((c, i) =>
+    i === 0
+      ? { ...c, evidence: producer ? 'manufacturer' as const : 'database' as const, evidenceNote: `${SOURCE_LABEL[db]} lists this product as "${category}". ${c.materialDetail ? `Typical build: ${c.materialDetail}.` : ''}`.trim() }
+      : { ...c, evidence: 'estimate' as const, evidenceNote: `Typical for a ${t.name.toLowerCase()}. Not reported for this model.` });
+  return {
+    id: `off-${p.code}`,
+    name: (p.product_name ?? '').trim() || t.name,
+    barcode: p.code,
+    origin: 'off',
+    basketStream: t.basketStream,
+    art: t.art,
+    components,
+    category: t.category,
+    condition: t.condition,
+    model: t.model,
+    source: SOURCE_LABEL[db],
+    sourceUrl: offProductUrl(p.code, db),
+    off: {
+      database: db,
+      barcode: p.code,
+      brand: normaliseBrands(p.brands).join(', ') || undefined,
+      quantity: p.quantity?.trim() || undefined,
+      imageUrl: p.image_front_url ?? p.image_front_small_url,
+      productUrl: offProductUrl(p.code, db),
+      dataSource: producer ? 'manufacturer' : 'community',
+      packagingComplete: false,
+      templateOnly: false,
       fetchedAt: now.toISOString().slice(0, 10),
     },
   };

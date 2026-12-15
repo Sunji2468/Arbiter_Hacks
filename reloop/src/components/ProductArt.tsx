@@ -129,6 +129,36 @@ export function ProductArt({ kind, color = '#CFE7EE', width = 60, height = 60 }:
           <Rect x={8} y={14} width={84} height={72} rx={14} fill="none" stroke={INK} strokeOpacity={0.35} strokeWidth={2} strokeDasharray="6 5" />
         </G>
       )}
+      {kind === 'screen' && (
+        <G>
+          <Rect x={4} y={10} width={92} height={80} rx={6} fill="#2E3B37" {...edge} />
+          <Rect x={10} y={16} width={80} height={68} rx={3} fill="#7FB3DD" />
+          <Rect x={14} y={20} width={20} height={60} rx={3} fill="#FFFFFF" fillOpacity={0.25} />
+        </G>
+      )}
+      {kind === 'board' && (
+        <G>
+          <Rect x={4} y={14} width={92} height={72} rx={4} fill="#2F7D4F" {...edge} />
+          {[22, 46, 70].map((x) => <Rect key={x} x={x} y={30} width={14} height={14} rx={2} fill="#1C3028" />)}
+          {[12, 24, 36, 48, 60, 72, 84].map((x) => <Rect key={`p${x}`} x={x} y={78} width={6} height={8} fill="#E7C97B" />)}
+          <Line x1={10} y1={58} x2={90} y2={58} stroke="#E7C97B" strokeOpacity={0.6} strokeWidth={2} />
+        </G>
+      )}
+      {kind === 'plank' && (
+        <G>
+          <Rect x={2} y={26} width={96} height={48} rx={4} fill="#D9B98A" {...edge} />
+          {[38, 50, 62].map((y) => <Path key={y} d={`M6 ${y}q30 -6 60 0t30 0`} stroke="#A67C52" strokeOpacity={0.5} strokeWidth={1.5} fill="none" />)}
+        </G>
+      )}
+      {kind === 'garment' && (
+        <Path d="M30 8l-24 16 10 18 10-6v58h48V36l10 6 10-18-24-16q-10 10-20 10T30 8z" fill={fill} {...edge} />
+      )}
+      {kind === 'tube' && (
+        <G>
+          <Rect x={34} y={30} width={32} height={66} rx={8} fill={fill} {...edge} />
+          <Rect x={36} y={4} width={28} height={28} rx={6} fill="#2E3B37" {...edge} />
+        </G>
+      )}
       {kind === 'scraps' && (
         <G>
           <Circle cx={34} cy={62} r={24} fill="#E96A4C" />

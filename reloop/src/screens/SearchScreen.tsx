@@ -7,7 +7,7 @@ import { Button, Pill, T } from '../components/ui';
 import { ProductPhoto } from '../components/ProductPhoto';
 import { searchProducts } from '../data/products';
 import { useDebounced } from '../hooks/useDebounced';
-import { off, OffError, parseQuery, variantLabel, type OffHit } from '../services/off';
+import { DBS, DB_ORDER, off, OffError, parseQuery, variantLabel, type Db, type OffErrorKind, type OffHit } from '../services/off';
 import { buildProduct } from '../services/offProduct';
 import { useStore } from '../state/store';
 import { colors, radius } from '../theme';
@@ -16,10 +16,10 @@ import type { Product } from '../types';
 type Status =
   | { s: 'idle' }
   | { s: 'loading' }
-  | { s: 'done'; hits: OffHit[] }
+  | { s: 'done'; hits: OffHit[]; dbStatus: Record<Db, 'ok' | OffErrorKind> }
   | { s: 'error'; kind: OffError['kind']; retryAfterMs?: number };
 
-type Row = { type: 'header'; title: string; sub?: string } | { type: 'local'; p: Product } | { type: 'hit'; h: OffHit; dupName: boolean } | { type: 'state' };
+type Row = { type: 'header'; title: string; sub?: string } | { type: 'local'; p: Product } | { type: 'hit'; h: OffHit; dupName: boolean } | { type: 'state' } | { type: 'dbnote'; text: string };
 
 /** Brand and product search: common items instantly, Open Food Facts after a pause in typing. */
 export default function SearchScreen() {
@@ -35,7 +35,7 @@ export default function SearchScreen() {
   const debounced = useDebounced(q.trim(), parsed.kind === 'barcode' ? 150 : 450);
   const abort = useRef<AbortController | null>(null);
 
-  const local = useMemo(() => (q.trim() && parsed.kind === 'text' ? searchProducts(parsed.text).slice(0, 4) : []), [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const local = useMemo(() => (q.trim() && parsed.kind === 'text' ? searchProducts(parsed.text).slice(0, 5) : []), [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     abort.current?.abort();
@@ -43,8 +43,8 @@ export default function SearchScreen() {
     const ctrl = new AbortController();
     abort.current = ctrl;
     setStatus({ s: 'loading' });
-    off.search(debounced, ctrl.signal)
-      .then((hits) => { if (!ctrl.signal.aborted) setStatus({ s: 'done', hits }); })
+    off.searchAll(debounced, ctrl.signal)
+      .then(({ hits, status: dbStatus }) => { if (!ctrl.signal.aborted) setStatus({ s: 'done', hits, dbStatus }); })
       .catch((e) => {
         if (ctrl.signal.aborted || (e instanceof OffError && e.kind === 'aborted')) return;
         setStatus({ s: 'error', kind: e instanceof OffError ? e.kind : 'network', retryAfterMs: e?.retryAfterMs });
@@ -56,7 +56,7 @@ export default function SearchScreen() {
     setOpening(h.code);
     setOpenError(null);
     try {
-      const product = buildProduct(await off.product(h.code));
+      const product = buildProduct(await off.product(h.code, undefined, h.db), new Date(), h.db);
       registerProduct(product);
       nav.navigate('Breakdown', { productId: product.id });
     } catch (e) {
@@ -69,14 +69,19 @@ export default function SearchScreen() {
     }
   };
 
-  const hits = status.s === 'done' ? status.hits : [];
+  const all = status.s === 'done' ? status.hits : [];
+  const hits = all.filter((h) => !h.weak);
+  const weak = all.filter((h) => h.weak);
+  const down = status.s === 'done' ? DB_ORDER.filter((d) => status.dbStatus[d] !== 'ok') : [];
   const nameCount = hits.reduce<Record<string, number>>((m, h) => ({ ...m, [h.name.toLowerCase()]: (m[h.name.toLowerCase()] ?? 0) + 1 }), {});
   const rows: Row[] = [
     ...(local.length ? [{ type: 'header', title: 'Common items' } as Row, ...local.map((p) => ({ type: 'local', p }) as Row)] : []),
-    ...(debounced.length >= 2 ? [{ type: 'header', title: 'Brand products', sub: hits.length > 1 ? 'Pick the exact size and barcode you have.' : undefined } as Row] : []),
+    ...(debounced.length >= 2 ? [{ type: 'header', title: 'Brand products', sub: hits.length > 1 ? 'Pick the exact size and barcode you have.' : 'Food, beauty and household products from the Open Facts databases.' } as Row] : []),
+    ...down.map((d) => ({ type: 'dbnote', text: `${DBS[d].label} ${status.s === 'done' && status.dbStatus[d] === 'rate_limited' ? 'is limiting requests' : 'did not respond'}, so its products are missing. Other results are shown.` }) as Row),
     ...hits.map((h) => ({ type: 'hit', h, dupName: nameCount[h.name.toLowerCase()] > 1 }) as Row),
     ...(debounced.length >= 2 && status.s !== 'done' ? [{ type: 'state' } as Row] : []),
-    ...(status.s === 'done' && hits.length === 0 ? [{ type: 'state' } as Row] : []),
+    ...(status.s === 'done' && hits.length === 0 && weak.length === 0 ? [{ type: 'state' } as Row] : []),
+    ...(weak.length ? [{ type: 'header', title: 'Possible matches', sub: "These don't mention your search words. Check it is the right product." } as Row, ...weak.slice(0, 6).map((h) => ({ type: 'hit', h, dupName: false }) as Row)] : []),
   ];
 
   return (
@@ -96,7 +101,7 @@ export default function SearchScreen() {
       <FlatList
         data={rows}
         keyboardShouldPersistTaps="handled"
-        keyExtractor={(r, i) => (r.type === 'hit' ? r.h.code : r.type === 'local' ? `l-${r.p.id}` : `${r.type}-${i}`)}
+        keyExtractor={(r, i) => (r.type === 'hit' ? `${r.h.db}-${r.h.code}` : r.type === 'local' ? `l-${r.p.id}` : `${r.type}-${i}`)}
         contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 8 }}
         ListEmptyComponent={<Hint />}
         ListFooterComponent={hits.length ? <Attribution /> : undefined}
@@ -113,11 +118,12 @@ export default function SearchScreen() {
               <ProductPhoto product={r.p} size={48} radius={10} />
               <View style={{ flex: 1 }}>
                 <T weight="bold">{r.p.name}</T>
-                <T style={{ color: colors.muted, fontSize: 13 }}>Typical materials for this item type</T>
+                <T style={{ color: colors.muted, fontSize: 13 }}>{r.p.category && r.p.category !== 'packaging' && r.p.category !== 'food' ? `${CATEGORY_LABEL[r.p.category]} · typical parts` : 'Typical materials for this item type'}</T>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
           );
+          if (r.type === 'dbnote') return <Pill label={r.text} tone="warn" icon="cloud-offline-outline" />;
           if (r.type === 'hit') return <HitRow h={r.h} dupName={r.dupName} busy={opening === r.h.code} disabled={!!opening} onPress={() => choose(r.h)} />;
           return <StateRow status={status} query={debounced} barcode={parsed.kind === 'barcode'} onRetry={() => setAttempt((a) => a + 1)} />;
         }}
@@ -132,7 +138,7 @@ function HitRow({ h, dupName, busy, disabled, onPress }: { h: OffHit; dupName: b
   const variant = variantLabel(h);
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
-      accessibilityLabel={`${h.name}${brand ? `, ${brand}` : ''}. ${variant}. ${h.packagingParts ? `${h.packagingParts} packaging parts reported` : 'No packaging data'}`}
+      accessibilityLabel={`${h.name}${brand ? `, ${brand}` : ''}. ${DBS[h.db].short}. ${variant}. ${h.packagingParts ? `${h.packagingParts} packaging parts reported` : 'No packaging data'}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? colors.sage : colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: dupName ? colors.forest : colors.line, padding: 10, opacity: disabled && !busy ? 0.6 : 1 })}>
       <View style={{ width: 56, height: 56, borderRadius: 10, backgroundColor: colors.ivory, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         {h.imageSmall && !imgFailed
@@ -143,7 +149,8 @@ function HitRow({ h, dupName, busy, disabled, onPress }: { h: OffHit; dupName: b
         <T weight="bold" numberOfLines={2}>{h.name}</T>
         {!!brand && <T weight="semibold" style={{ fontSize: 13, color: colors.forest }} numberOfLines={1}>{brand}</T>}
         <T style={{ fontSize: 12, color: colors.muted }} numberOfLines={2}>{variant}</T>
-        <View style={{ flexDirection: 'row', marginTop: 2 }}>
+        <View style={{ flexDirection: 'row', marginTop: 2, gap: 6, flexWrap: 'wrap' }}>
+          <Pill label={DBS[h.db].short} tone="sage" />
           {h.packagingParts
             ? <Pill label={`Packaging reported · ${h.packagingParts} ${h.packagingParts === 1 ? 'part' : 'parts'}`} tone="sage" icon="server-outline" />
             : <Pill label="No packaging data" tone="warn" icon="help-circle-outline" />}
@@ -183,17 +190,19 @@ function StateRow({ status, query, barcode, onRetry }: { status: Status; query: 
   );
 }
 
+const CATEGORY_LABEL: Record<string, string> = { electronics: 'Electronics', appliance: 'Appliance', cosmetics: 'Beauty', household: 'Household', textile: 'Textiles', construction: 'Building materials' };
+
 const Hint = () => (
   <View style={{ gap: 8, paddingTop: 8 }}>
-    <T weight="bold">Search by brand, product or barcode</T>
-    <T style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>For example "Coca-Cola can", "Pepsi Max 330ml", or the 12-13 digit number under the barcode.</T>
+    <T weight="bold">Search anything you want to get rid of</T>
+    <T style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>Brands like "Coca-Cola can" or "Maybelline mascara", items like "laptop", "microwave", "drywall" or "shoes", or the number under a barcode.</T>
   </View>
 );
 
 const Attribution = () => (
   <Pressable onPress={() => Linking.openURL('https://world.openfoodfacts.org/terms-of-use')} accessibilityRole="link" style={{ paddingTop: 12 }}>
     <T style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
-      Product data from <T weight="bold" style={{ fontSize: 12, color: colors.forest, textDecorationLine: 'underline' }}>Open Food Facts</T>, contributors under the Open Database License (ODbL). Photos CC BY-SA.
+      Product data from <T weight="bold" style={{ fontSize: 12, color: colors.forest, textDecorationLine: 'underline' }}>Open Food Facts, Open Beauty Facts and Open Products Facts</T> contributors under the Open Database License (ODbL). Photos CC BY-SA.
     </T>
   </Pressable>
 );

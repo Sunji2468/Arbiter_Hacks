@@ -18,10 +18,27 @@ export type MaterialId =
 /** Collection streams. Facilities and curbside programs accept streams, not products. */
 export type Stream =
   | 'rigid_plastic' | 'other_plastic' | 'foam' | 'plastic_film' | 'paper' | 'glass' | 'metal'
-  | 'composite' | 'organic' | 'ewaste' | 'battery' | 'textile' | 'hazardous';
+  | 'composite' | 'organic' | 'ewaste' | 'battery' | 'textile' | 'hazardous'
+  | 'appliance' | 'scrap_metal' | 'construction' | 'wood';
 
 export type ShapeKind =
-  | 'cap' | 'bottle' | 'sleeve' | 'can' | 'lid' | 'cup' | 'box' | 'laptop' | 'battery' | 'film' | 'jar' | 'scraps' | 'tray' | 'part';
+  | 'cap' | 'bottle' | 'sleeve' | 'can' | 'lid' | 'cup' | 'box' | 'laptop' | 'battery' | 'film' | 'jar' | 'scraps' | 'tray' | 'part'
+  | 'screen' | 'board' | 'plank' | 'garment' | 'tube';
+
+/** What a person can safely do with a part before handing in the product. */
+export interface Recovery {
+  action: 'keep_in_device' | 'remove_for_reuse' | 'protect_data' | 'professional_only';
+  safety: 'safe' | 'caution' | 'do_not';
+  note: string;
+}
+
+export type ProductCategory = 'packaging' | 'food' | 'electronics' | 'appliance' | 'cosmetics' | 'household' | 'textile' | 'construction';
+
+/** Which condition question to ask before giving disposal steps. */
+export type ConditionKind = 'device' | 'container' | 'textile' | 'material';
+
+/** Reusable 3D model families. Illustrative, never a manufacturer model. */
+export type ModelKind = 'can' | 'bottle' | 'jar' | 'cup' | 'box' | 'tray' | 'laptop' | 'phone' | 'tv' | 'microwave' | 'fridge' | 'tube' | 'plank' | 'paint_can';
 
 export interface Component {
   id: string;
@@ -38,6 +55,9 @@ export interface Component {
   withParent?: string;
   prep: string[];
   alternatives?: string[];
+  /** Typical composition in plain words, e.g. "Aluminum or ABS plastic". */
+  materialDetail?: string;
+  recovery?: Recovery;
   shape: ShapeKind;
   /** Position in the 300x300 exploded-view canvas. */
   assembled: { x: number; y: number };
@@ -52,6 +72,8 @@ export interface OffMeta {
   quantity?: string;
   imageUrl?: string;
   productUrl: string;
+  /** Which Open * Facts database the record came from. */
+  database: 'food' | 'beauty' | 'products';
   /** Who supplied the packaging data. */
   dataSource: 'manufacturer' | 'community';
   /** Contributors marked the packaging list complete. */
@@ -67,6 +89,11 @@ export interface Product {
   barcode?: string;
   origin?: 'catalog' | 'off';
   off?: OffMeta;
+  category?: ProductCategory;
+  condition?: ConditionKind;
+  model?: ModelKind;
+  /** Search words beyond the name. */
+  keywords?: string[];
   basketStream: Stream;
   components: Component[];
   source: string;

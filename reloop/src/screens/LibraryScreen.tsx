@@ -18,7 +18,7 @@ export default function LibraryScreen() {
   const [tab, setTab] = useState<'saved' | 'recent'>(passport.length ? 'saved' : 'recent');
   const [open, setOpen] = useState<string | null>(null);
   const ids = tab === 'saved' ? passport : history.map((h) => h.id);
-  const items = ids.map(product).filter((p): p is Product => !!p);
+  const items = ids.map(product).filter((p, i, arr): p is Product => !!p && arr.findIndex((x) => x?.id === p.id) === i);
   const when = (id: string) => history.find((h) => h.id === id)?.at;
 
   return (

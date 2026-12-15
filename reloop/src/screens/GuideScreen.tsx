@@ -8,6 +8,8 @@ import { SourceLine } from '../components/SourceLine';
 import { AreaNotice } from '../components/AreaNotice';
 import { componentRoutes, guideSteps } from '../engine/guide';
 import { decideProduct } from '../engine/rules';
+import { CONDITION_QUESTION, firstStep, type Condition } from '../engine/condition';
+import { Linking } from 'react-native';
 import { useStore } from '../state/store';
 import { colors, radius } from '../theme';
 
@@ -18,6 +20,7 @@ export default function GuideScreen() {
   const { params } = useRoute<any>();
   const { product, resolved, addToBasket, logActivity, basket } = useStore();
   const [showRules, setShowRules] = useState(false);
+  const [condition, setCondition] = useState<Condition | null>(null);
   const p = product(params.productId);
   if (!p) return <Screen edges={['top', 'bottom']}><BackHeader onBack={() => nav.goBack()} /><T>Product not found.</T></Screen>;
   const region = resolved.region;
@@ -40,6 +43,40 @@ export default function GuideScreen() {
             <T weight="bold" style={{ textAlign: 'center', fontSize: 14 }}>{disp.headline}</T>
           </View>
         </View>
+
+        {p.condition && (
+          <Card style={{ gap: 10 }}>
+            <T weight="extrabold" style={{ fontSize: 17 }}>{CONDITION_QUESTION[p.condition].question}</T>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {CONDITION_QUESTION[p.condition].options.map((o) => (
+                <Pressable key={o.id} onPress={() => setCondition(o.id)} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: condition === o.id }}
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1.5, borderColor: condition === o.id ? colors.forest : colors.line, backgroundColor: condition === o.id ? colors.lime : colors.white }}>
+                  <Ionicons name={o.icon as any} size={18} color={colors.forest} />
+                  <T weight="bold" style={{ fontSize: 14 }}>{o.label}</T>
+                </Pressable>
+              ))}
+            </View>
+            {condition && (() => {
+              const f = firstStep(p, condition, region);
+              return (
+                <View style={{ gap: 4, backgroundColor: f.disposeNow ? colors.ivory : colors.sage, borderRadius: radius.md, padding: 12 }}>
+                  <T weight="extrabold" style={{ color: colors.forest }}>{f.title}</T>
+                  <T style={{ fontSize: 14, lineHeight: 20 }}>{f.body}</T>
+                  {f.sourceUrl && (
+                    <Pressable onPress={() => Linking.openURL(f.sourceUrl!)} accessibilityRole="link">
+                      <T weight="semibold" style={{ fontSize: 12, color: colors.forest, textDecorationLine: 'underline' }}>Source: {region?.jurisdiction}</T>
+                    </Pressable>
+                  )}
+                  {!f.disposeNow && (
+                    <Button label="I'll reuse, donate or repair it" variant="outline" icon="refresh-outline" style={{ marginTop: 6, paddingVertical: 11 }}
+                      onPress={() => { logActivity('reused'); nav.popToTop(); }} />
+                  )}
+                </View>
+              );
+            })()}
+          </Card>
+        )}
+        {condition && !firstStep(p, condition, region).disposeNow && <T weight="extrabold" style={{ fontSize: 16 }}>If it can't be reused</T>}
 
         <Pressable onPress={() => setShowRules((s) => !s)} accessibilityRole="button" accessibilityLabel={region ? 'Local rule and source' : 'Check local acceptance'} accessibilityState={{ expanded: showRules }}
           style={{ backgroundColor: colors.lime, borderRadius: radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 8 }}>

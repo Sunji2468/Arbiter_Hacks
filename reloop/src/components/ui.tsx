@@ -13,11 +13,11 @@ export const H1 = ({ children, style }: { children: React.ReactNode; style?: Sty
   <T weight="extrabold" style={[{ fontSize: 30, lineHeight: 36, letterSpacing: -0.5 }, style]}>{children}</T>
 );
 
-export function Screen({ children, scroll = true, style, edges }: { children: React.ReactNode; scroll?: boolean; style?: StyleProp<ViewStyle>; edges?: ('top' | 'bottom')[] }) {
+export function Screen({ children, scroll = true, style, edges, scrollEnabled = true }: { children: React.ReactNode; scroll?: boolean; style?: StyleProp<ViewStyle>; edges?: ('top' | 'bottom')[]; scrollEnabled?: boolean }) {
   return (
     <SafeAreaView edges={edges ?? ['top']} style={{ flex: 1, backgroundColor: colors.ivory }}>
       {scroll ? (
-        <ScrollView contentContainerStyle={[{ padding: 20, paddingBottom: 32, gap: 16 }, style]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={[{ padding: 20, paddingBottom: 32, gap: 16 }, style]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
@@ -121,11 +121,11 @@ export function Logo() {
   );
 }
 
-export function BackHeader({ title, onBack, right }: { title?: string; onBack: () => void; right?: React.ReactNode }) {
+export function BackHeader({ title, onBack, right, center }: { title?: string; onBack: () => void; right?: React.ReactNode; center?: React.ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 8 }}>
       <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="arrow-back" size={24} color={colors.ink} /></Pressable>
-      {title ? <T weight="bold" style={{ fontSize: 16 }}>{title}</T> : <View />}
+      {center ?? (title ? <T weight="bold" style={{ fontSize: 16 }}>{title}</T> : <View />)}
       <View style={{ minWidth: 24 }}>{right}</View>
     </View>
   );

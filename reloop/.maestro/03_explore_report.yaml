@@ -10,6 +10,9 @@ appId: host.exp.Exponent
 - scrollUntilVisible:
     element: "Report a problem"
     centerElement: true
+- extendedWaitUntil:
+    visible: "Report a problem"
+    timeout: 10000
 - tapOn: "Report a problem"
 - tapOn: "Wrong opening hours"
 - tapOn: "Report details.*"
