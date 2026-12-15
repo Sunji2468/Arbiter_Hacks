@@ -1,3 +1,5 @@
+// @refresh reset
+// Native GL contexts must remount after Fast Refresh disposes their renderer.
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Image, PanResponder, Pressable, View, type GestureResponderEvent, type ImageSourcePropType } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
@@ -8,16 +10,15 @@ import * as THREE from 'three';
 import type { Component } from '../types';
 import { buildModel } from '../three/models';
 import { patchGL } from '../three/glCompat';
-import * as Device from 'expo-device';
+import { studioEnvironment } from '../three/studio';
 import { shadowTexture } from '../three/textures';
 import { colors } from '../theme';
 import { T } from './ui';
 
-/** The simulator's software GPU cannot present full-resolution frames continuously; render at half size there. */
-const RENDER_SCALE = Device.isDevice ? 1 : 0.5;
 const HIGHLIGHT = new THREE.Color(0x3f8f63);
 /** Starting view per model family: laptops tilted to show the keyboard, containers nearly upright. */
 const POSES: Record<string, { x: number; y: number; ex?: number }> = {
+  can: { x: -0.12, y: -0.5 }, cup: { x: -0.08, y: -0.5 },
   laptop: { x: 0.34, y: -0.45, ex: -0.2 }, phone: { x: 0.1, y: -0.35 }, tv: { x: 0.05, y: -0.35 }, microwave: { x: 0.12, y: -0.4 }, fridge: { x: 0.08, y: -0.4 },
   box: { x: 0.3, y: -0.5 }, tray: { x: 0.35, y: -0.4 }, plank: { x: 0.35, y: -0.4 }, default: { x: 0.12, y: -0.5 },
 };
@@ -60,6 +61,9 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
   const [ready, setReady] = useState(false);
   const raf = useRef<number | null>(null);
   const alive = useRef(true);
+  const dispose = useRef<(() => void) | null>(null);
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -67,9 +71,16 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
   useEffect(() => { st.current.auto = autoRotate; }, [autoRotate]);
   useEffect(() => { st.current.selected = selectedId; st.current.focused = focused; }, [selectedId, focused]);
   useEffect(() => {
+    alive.current = true;
     AccessibilityInfo.isReduceMotionEnabled().then((r) => { st.current.reduce = r; }).catch(() => {});
-    return () => { alive.current = false; if (raf.current) cancelAnimationFrame(raf.current); };
+    return () => { alive.current = false; if (raf.current) cancelAnimationFrame(raf.current); dispose.current?.(); };
   }, []);
+
+  useEffect(() => {
+    if (ready) return;
+    const timeout = setTimeout(() => { if (alive.current) errorRef.current?.(); }, 30000);
+    return () => clearTimeout(timeout);
+  }, [ready]);
 
   // ---------- Gestures: one finger rotates, two fingers pinch-zoom, a tap selects ----------
   const g = useRef({ x: 0, y: 0, rotX: 0, rotY: 0, moved: false, pinch0: 0, zoom0: 1 });
@@ -116,26 +127,65 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
 
   const onContextCreate = async (gl: ExpoWebGLRenderingContext) => {
     try {
+      if (!alive.current) return;
+      dispose.current?.();
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       patchGL(gl);
       const canvas = { width: w, height: h, style: {}, clientWidth: w, clientHeight: h, addEventListener: () => {}, removeEventListener: () => {}, getContext: () => gl } as any;
       // Opaque buffer: expo-gl shows a transparent buffer as empty.
       const renderer = new THREE.WebGLRenderer({ canvas, context: gl as any, antialias: true, alpha: true });
+      renderer.debug.onShaderError = () => { throw new Error('3D shader compilation failed'); };
       renderer.setPixelRatio(1);
       renderer.setSize(w, h, false);
       renderer.setClearColor(0xf7f7ef, 1);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      // No tone mapping: it can route rendering through a half-float target some mobile GPUs cannot draw to.
-      renderer.toneMapping = THREE.NoToneMapping;
+      // Tone map directly into the byte framebuffer; no HDR offscreen pass is required.
+      renderer.toneMapping = THREE.NeutralToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       const scene = new THREE.Scene();
+      console.log('3D: building studio');
+      scene.environment = studioEnvironment();
+      console.log('3D: studio ready');
+      scene.environmentIntensity = 0.85;
+      let contextActive = true;
+      dispose.current = () => {
+        contextActive = false;
+        if (raf.current) cancelAnimationFrame(raf.current);
+        st.current.pick = null;
+        st.current.invalidate = () => {};
+        scene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.geometry.dispose();
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach((material) => {
+            const map = (material as THREE.MeshStandardMaterial).map;
+            if (map?.userData.ownedByViewer) map.dispose();
+            material.dispose();
+          });
+        });
+        key.shadow.map?.dispose();
+        renderer.dispose();
+        dispose.current = null;
+      };
       const camera = new THREE.PerspectiveCamera(30, w / h, 0.05, 100);
       // Soft studio lighting: sky/ground fill, key from top-right, warm fill, rim from behind.
-      scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe6da, 1.1));
-      const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(3, 6, 5); scene.add(key);
-      const fill = new THREE.DirectionalLight(0xfff2e2, 0.6); fill.position.set(-5, 2, 3); scene.add(fill);
-      const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-3, 3, -6); scene.add(rim);
+      scene.add(new THREE.HemisphereLight(0xfffaf2, 0xb8b0a3, 0.65));
+      const key = new THREE.DirectionalLight(0xfffaf2, 2.25); key.position.set(-3, 6, 5); scene.add(key);
+      key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.camera.left = key.shadow.camera.bottom = -4;
+      key.shadow.camera.right = key.shadow.camera.top = 4;
+      key.shadow.camera.near = 0.5; key.shadow.camera.far = 20;
+      key.shadow.bias = -0.00025; key.shadow.normalBias = 0.018; key.shadow.radius = 3;
+      const fill = new THREE.DirectionalLight(0xe5edff, 0.8); fill.position.set(5, 2, 3); scene.add(fill);
+      const rim = new THREE.DirectionalLight(0xffffff, 1.3); rim.position.set(-3, 3, -6); scene.add(rim);
+      console.log('3D: building model', kind);
       const model = buildModel(kind, components);
+      console.log('3D: model ready');
       const pivot = new THREE.Group();
       pivot.add(model.root);
       scene.add(pivot);
@@ -147,13 +197,13 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
           const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
           m.userData.baseOpacity = m.opacity;
           m.userData.baseDepthWrite = m.depthWrite;
-          // Always in the transparent pass: toggling 'transparent' later forces a shader recompile,
-          // which takes seconds on software GPUs. Fading then only changes opacity and depth writes.
-          m.transparent = true;
+          m.userData.baseTransparent = m.transparent;
+          (o as THREE.Mesh).castShadow = m.opacity > 0.8;
+          (o as THREE.Mesh).receiveShadow = true;
         }
       });
 
-      if (photo && model.photoTarget) applyPhoto(photo, model.photoTarget.mesh).then(() => st.current.invalidate()).catch((e) => console.warn('Label photo unavailable', e));
+      if (photo && model.photoTarget) applyPhoto(photo, model.photoTarget.mesh, () => alive.current && contextActive).then(() => st.current.invalidate()).catch((e) => console.warn('Label photo unavailable', e));
 
       const placeAt = (t: number) => model.parts.forEach((p) => {
         p.node.position.copy(base.get(p.id)!).addScaledVector(p.offset, t);
@@ -161,9 +211,13 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
       });
       placeAt(st.current.t);
 
-      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0.9 }));
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0.65, toneMapped: false }));
       shadow.rotation.x = -Math.PI / 2;
       scene.add(shadow);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.16, depthWrite: false }));
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
 
       // ---------- Camera framing ----------
       // Fit the world-space bounds of the visible parts (after rotation and separation) to the viewport.
@@ -174,7 +228,7 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
       const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
       const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
       const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-      const tanH = tanV * camera.aspect;
+      let tanH = tanV * camera.aspect;
       const bounds = new THREE.Box3();
       const center = new THREE.Vector3();
       const q = new THREE.Vector3();
@@ -210,7 +264,7 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
        * Markers sit next to their own part: left-hand parts get labels on the left, right-hand parts on the right,
        * centred layers alternate sides. Short leader lines, no crossings within a side, occluded parts hidden.
        */
-      const named = components.length <= 3;
+      const named = kind === 'cup';
       const layoutCallouts = (sz: { w: number; h: number }): Callout[] => {
         const mid = toScreen(center, sz).x;
         const items = model.parts.filter((p) => p.node.visible).map((p) => {
@@ -258,35 +312,49 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
         return placed;
       };
 
-      let errors = 0;
       let lastSel: string | undefined = '__init__';
       let lastFocused = false;
       let fading = 0;
       let needsFrame = true;
       let lastSize = '';
       let firstDone = false;
+      let previousTime = performance.now();
       st.current.invalidate = () => { needsFrame = true; };
       const render = () => {
-        try { renderFrame(); } catch (e) { if (errors++ === 0) console.warn('3D frame failed', e); }
+        try { renderFrame(); } catch (e) {
+          console.warn('3D frame failed', e);
+          dispose.current?.();
+          if (alive.current) errorRef.current?.();
+        }
       };
       const renderFrame = () => {
         if (!alive.current) return;
         const s = st.current;
-        if (s.auto && !s.reduce) s.targetY += 0.006;
+        const now = performance.now();
+        const dt = Math.min((now - previousTime) / 1000, 0.1);
+        previousTime = now;
+        const ease = (speed: number) => s.reduce ? 1 : 1 - Math.exp(-dt * speed);
+        if (s.auto && !s.reduce) s.targetY += dt * 0.3;
         const sizeKey = `${s.size.w}x${s.size.h}`;
         // Only draw when something changes: rotation, zoom, explode, selection, fading or viewport size.
         const moving = Math.abs(s.targetY - s.rotY) > 1e-4 || Math.abs(s.targetX - s.rotX) > 1e-4 || Math.abs(s.targetZoom - s.zoom) > 1e-4
           || Math.abs(s.targetT - s.t) > 1e-3 || s.selected !== lastSel || s.focused !== lastFocused || fading > 0 || needsFrame || sizeKey !== lastSize;
         if (!moving) { raf.current = requestAnimationFrame(render); return; }
         needsFrame = false;
+        if (sizeKey !== lastSize) {
+          camera.aspect = s.size.w / Math.max(s.size.h, 1);
+          camera.updateProjectionMatrix();
+          tanH = tanV * camera.aspect;
+          renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
+        }
         lastSize = sizeKey;
-        if (s.selected !== lastSel || s.focused !== lastFocused) fading = 18;
-        if (fading > 0) fading--;
+        if (s.selected !== lastSel || s.focused !== lastFocused) fading = 0.45;
+        if (fading > 0) fading -= dt;
         lastSel = s.selected; lastFocused = s.focused;
-        s.rotY += (s.targetY - s.rotY) * 0.12;
-        s.rotX += (s.targetX - s.rotX) * 0.12;
-        s.zoom += (s.targetZoom - s.zoom) * 0.15;
-        s.t += (s.targetT - s.t) * 0.09;
+        s.rotY += (s.targetY - s.rotY) * ease(12);
+        s.rotX += (s.targetX - s.rotX) * ease(12);
+        s.zoom += (s.targetZoom - s.zoom) * ease(14);
+        s.t += (s.targetT - s.t) * ease(10);
         pivot.rotation.set(s.rotX + (pose.ex ?? 0) * s.t, s.rotY, 0);
         placeAt(s.t);
         pivot.updateMatrixWorld(true);
@@ -320,7 +388,8 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
         camera.position.copy(center).addScaledVector(back, d);
         camera.updateMatrixWorld();
         const size = bounds.getSize(q);
-        shadow.position.set(center.x, bounds.min.y - 0.01, center.z);
+        shadow.position.set(center.x, bounds.min.y - 0.008, center.z);
+        ground.position.y = bounds.min.y - 0.012;
         shadow.scale.set(size.x * 1.25, Math.max(size.z, size.x * 0.4) * 1.25, 1);
 
         for (const p of model.parts) {
@@ -329,17 +398,21 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
           p.node.traverse((o) => {
             const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
             if (!m || !('emissive' in m)) return;
-            if (!m.emissiveMap) { m.emissive.lerp(sel ? HIGHLIGHT : BLACK, 0.3); m.emissiveIntensity = 0.32; }
+            if (!m.emissiveMap) { m.emissive.lerp(sel ? HIGHLIGHT : BLACK, ease(18)); m.emissiveIntensity = 0.10; }
             const target = fade ? 0.22 : (m.userData.baseOpacity ?? 1);
-            m.opacity += (target - m.opacity) * 0.3;
+            m.opacity += (target - m.opacity) * ease(18);
+            if (Math.abs(m.opacity - target) < 0.002) m.opacity = target;
+            const transparent = !!m.userData.baseTransparent || m.opacity < 0.999;
+            if (m.transparent !== transparent) { m.transparent = transparent; m.needsUpdate = true; }
             m.depthWrite = m.opacity > 0.98 ? (m.userData.baseDepthWrite ?? true) : false;
           });
         }
+        if (!firstDone) console.log('3D: first draw');
         renderer.render(scene, camera);
+        if (!firstDone) console.log('3D: first draw submitted');
         gl.endFrameEXP();
         if (!firstDone) { firstDone = true; setReady(true); }
-        // Back-pressure: a synchronous call waits for the GL thread so frames never queue up behind the GPU.
-        gl.getError();
+
 
         if (++frame % 4 === 0 || Math.abs(s.targetT - s.t) < 2e-3) {
           if (s.t > 0.55 && model.parts.length > 1) setCallouts(layoutCallouts(s.size));
@@ -350,24 +423,23 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
       render();
     } catch (e) {
       console.warn('3D view unavailable', e);
-      onError?.();
+      dispose.current?.();
+      if (alive.current) errorRef.current?.();
     }
   };
 
-  const named = components.length <= 3;
+  const named = kind === 'cup';
   const W = st.current.size.w;
   const H = st.current.size.h;
   return (
-    <View style={{ flex: 1 }}>
+    <View testID={ready ? "product-3d-ready" : "product-3d-loading"} style={{ flex: 1 }}>
       <View {...pan.panHandlers} style={{ flex: 1 }}
         onLayout={(e) => { st.current.size = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }}
         accessible accessibilityRole="adjustable"
         accessibilityLabel="Illustrative 3D model. Drag to rotate, pinch to zoom, tap a part to select it. The parts list below has the same parts.">
-        {/* The simulator's software GPU cannot present full-resolution frames continuously, so it renders at half size and scales up. */}
+        {/* Full native drawing-buffer resolution plus native MSAA keeps curved silhouettes clean. */}
         <View style={{ flex: 1, overflow: 'hidden' }}>
-          <GLView style={RENDER_SCALE === 1 ? { flex: 1 } : { position: 'absolute', left: 0, top: 0, width: `${RENDER_SCALE * 100}%`, height: `${RENDER_SCALE * 100}%`,
-            transform: [{ translateX: `${(1 / RENDER_SCALE - 1) * 50}%` as any }, { translateY: `${(1 / RENDER_SCALE - 1) * 50}%` as any }, { scale: 1 / RENDER_SCALE }] }}
-            onContextCreate={onContextCreate} />
+          <GLView style={{ flex: 1 }} msaaSamples={4} onContextCreate={onContextCreate} />
         </View>
       </View>
 
@@ -417,12 +489,14 @@ export const Product3D = React.forwardRef<Product3DHandle, Product3DProps>(funct
  * Wraps the product photo around the front of a round container as its label.
  * The photo is cropped to its centre (where the product's label usually is).
  */
-async function applyPhoto(photo: ImageSourcePropType, target: THREE.Mesh) {
+async function applyPhoto(photo: ImageSourcePropType, target: THREE.Mesh, isActive: () => boolean) {
   const asset = typeof photo === 'number' ? Asset.fromModule(photo) : Asset.fromURI((photo as { uri: string }).uri);
   await asset.downloadAsync();
   const uri = asset.localUri ?? asset.uri;
   const { width, height } = await new Promise<{ width: number; height: number }>((res, rej) => Image.getSize(uri, (w, h) => res({ width: w, height: h }), rej));
+  if (!isActive()) return;
   const tex = new THREE.DataTexture({ localUri: uri } as any, width, height, THREE.RGBAFormat);
+  tex.userData.ownedByViewer = true;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = true;
   tex.generateMipmaps = false;
@@ -435,12 +509,12 @@ async function applyPhoto(photo: ImageSourcePropType, target: THREE.Mesh) {
 
   target.geometry.computeBoundingBox();
   const bb = target.geometry.boundingBox!;
-  const radius = Math.max(bb.max.x, bb.max.z) * 1.004;
+  const radius = Math.max(bb.max.x, bb.max.z) * 1.015;
   const hgt = (bb.max.y - bb.min.y) * 0.72;
   const arc = (Math.PI * 2) / 3; // front 120 degrees
   // Face the camera at the starting rotation (the model starts turned -0.5 rad).
   const geo = new THREE.CylinderGeometry(radius, radius, hgt, 64, 1, true, -arc / 2 + 0.5, arc);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.15 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const label = new THREE.Mesh(geo, mat);
   label.position.copy(target.position);
   label.position.y = target.position.y + (bb.min.y + bb.max.y) / 2;

@@ -1,0 +1,54 @@
+# Product clicks open 3D; both modes and part selection work on the reference families.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- tapOn: "Search items"
+- inputText: "aluminum can"
+- tapOn: "Aluminum can, common item"
+- extendedWaitUntil:
+    visible: "View materials"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "product-3d-ready"
+    timeout: 30000
+- assertNotVisible: "Retry 3D view"
+- takeScreenshot: .maestro/screens/09_can_product
+- tapOn: "View materials"
+- extendedWaitUntil:
+    visible: "Select part 3.*"
+    timeout: 30000
+- takeScreenshot: .maestro/screens/09_can_exploded
+- tapOn: "Select part 3.*"
+- tapOn: "Product view"
+- tapOn: "Go back"
+- eraseText
+- inputText: "paper cup"
+- tapOn: "Paper cup, common item"
+- tapOn: "Exploded view"
+- extendedWaitUntil:
+    visible: "Select part 2.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "product-3d-ready"
+    timeout: 30000
+- assertNotVisible: "Retry 3D view"
+- takeScreenshot: .maestro/screens/09_cup_exploded
+- tapOn: "Go back"
+- eraseText
+- inputText: "laptop"
+- tapOn: "Laptop, common item"
+- tapOn: "Exploded view"
+- extendedWaitUntil:
+    visible: "Select part 3.*"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "product-3d-ready"
+    timeout: 30000
+- assertNotVisible: "Retry 3D view"
+- takeScreenshot: .maestro/screens/09_laptop_exploded
+- tapOn: "Select part 3.*"
+- assertVisible: "Battery.*Expand parts and materials"

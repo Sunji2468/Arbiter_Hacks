@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Component, ModelKind } from '../types';
+import { buildCupBody, buildCupSleeve, buildCupLid } from './geometry/cup';
+import { revolve, filletProfile, roundedTray } from './geometry/surfaces';
+import { paperBumpTexture, moldedPlasticBumpTexture, brushedRoughnessTexture } from './textures';
 import { MATERIALS } from '../data/materials';
 import { batteryLabelTexture, displayTexture, lidTexture, brushedTexture, canEndTexture, cardboardTexture, cupPrintTexture, fabricTexture, keyTexture, kraftTexture, labelTexture, pcbFineTexture, pcbTexture, screenTexture, woodTexture } from './textures';
 
 /**
- * Reusable, illustrative 3D models for product families, built from primitives.
+ * Reusable, illustrative product assemblies with manufactured profiles, shell thickness and surface finishes.
  * They show typical parts and how they come apart. They are not manufacturer models; the UI says so.
  * Units: roughly 3 units across. buildModel() normalises size for the camera.
  */
@@ -15,21 +18,21 @@ export interface BuiltModel { root: THREE.Group; parts: PartNode[]; photoTarget?
 
 // ---------- Materials ----------
 // One physically based material family (fewer shader programs = fast first frame on mobile GPUs).
-// Metals use partial metalness so they read as polished under studio lights without an environment map.
+// All families share calibrated finishes; a filtered studio environment supplies soft reflections.
 type SP = THREE.MeshStandardMaterialParameters;
-const std = (o: SP) => new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, ...o });
+const std = (o: SP) => new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, envMapIntensity: 0.8, ...o });
 const ref = std;
 const phys = std;
 const M = {
-  alu: () => std({ color: 0xe4e8ea, map: brushedTexture(), metalness: 0.45, roughness: 0.3 }),
+  alu: () => std({ color: 0xe4e8ea, map: brushedTexture(), metalness: 0.92, roughnessMap: brushedRoughnessTexture(), roughness: 0.35 }),
   aluDark: () => std({ color: 0x9aa2a7, metalness: 0.55, roughness: 0.32 }),
-  spaceGrey: () => std({ color: 0xa3aaaf, map: brushedTexture(), metalness: 0.45, roughness: 0.32 }),
-  steel: () => std({ color: 0xc4cacd, metalness: 0.55, roughness: 0.25 }),
+  spaceGrey: () => std({ color: 0xa3aaaf, map: brushedTexture(), metalness: 0.92, roughnessMap: brushedRoughnessTexture(), roughness: 0.4 }),
+  steel: () => std({ color: 0xc4cacd, metalness: 0.92, roughness: 0.26 }),
   canEnd: () => std({ color: 0xffffff, map: canEndTexture(), metalness: 0.5, roughness: 0.22 }),
-  chrome: () => std({ color: 0xf0f3f4, metalness: 0.65, roughness: 0.12 }),
-  gold: () => std({ color: 0xe6b54f, metalness: 0.6, roughness: 0.25 }),
-  copper: () => std({ color: 0xd08452, metalness: 0.55, roughness: 0.28 }),
-  plastic: (color: number, roughness = 0.45) => std({ color, roughness }),
+  chrome: () => std({ color: 0xf0f3f4, metalness: 1, roughness: 0.18 }),
+  gold: () => std({ color: 0xe6b54f, metalness: 1, roughness: 0.28 }),
+  copper: () => std({ color: 0xd08452, metalness: 1, roughness: 0.3 }),
+  plastic: (color: number, roughness = 0.45) => std({ color, roughness, bumpMap: moldedPlasticBumpTexture(), bumpScale: 0.0008 }),
   rubber: () => std({ color: 0x1e2322, roughness: 0.92 }),
   pcb: () => std({ color: 0xffffff, map: pcbTexture(), roughness: 0.5 }),
   pcbFine: () => std({ color: 0xffffff, map: pcbFineTexture(), roughness: 0.45 }),
@@ -37,17 +40,17 @@ const M = {
   key: () => std({ color: 0xffffff, map: keyTexture(), roughness: 0.55 }),
   screen: () => std({ color: 0xffffff, map: displayTexture(), roughness: 0.12, metalness: 0.2 }),
   phoneScreen: () => std({ color: 0x020303, emissive: 0xffffff, emissiveMap: screenTexture(), emissiveIntensity: 0.9, roughness: 0.08 }),
-  lidBack: () => std({ color: 0xffffff, map: lidTexture(), metalness: 0.45, roughness: 0.3 }),
+  lidBack: () => std({ color: 0xffffff, map: lidTexture(), metalness: 0.92, roughnessMap: brushedRoughnessTexture(), roughness: 0.35 }),
   bezel: () => std({ color: 0x07090a, roughness: 0.08 }),
   trackpad: () => std({ color: 0xb9c0c4, roughness: 0.22, metalness: 0.25 }),
   glass: (color = 0xe4f3ee, opacity = 0.3) => std({ color, roughness: 0.05, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }),
   pet: () => std({ color: 0xeaf7fb, roughness: 0.05, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }),
   water: () => std({ color: 0xa9d8ee, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false }),
-  paper: (color = 0xf5f1e8) => std({ color, roughness: 0.82 }),
+  paper: (color = 0xf5f1e8) => std({ color, roughness: 0.88, bumpMap: paperBumpTexture(), bumpScale: 0.0012 }),
   cupPaper: () => std({ color: 0xffffff, map: cupPrintTexture(), roughness: 0.75 }),
   kraft: () => std({ color: 0xffffff, map: kraftTexture(), roughness: 0.9 }),
-  cardboard: () => std({ color: 0xffffff, map: cardboardTexture(), roughness: 0.92 }),
-  wood: () => std({ color: 0xffffff, map: woodTexture(), roughness: 0.78 }),
+  cardboard: () => std({ color: 0xffffff, map: cardboardTexture(), bumpMap: paperBumpTexture(), bumpScale: 0.002, roughness: 0.94 }),
+  wood: () => std({ color: 0xffffff, map: woodTexture(), bumpMap: paperBumpTexture(), bumpScale: 0.0014, roughness: 0.7 }),
   fabric: (hex: number) => std({ color: 0xffffff, map: fabricTexture(hex), roughness: 0.96 }),
   label: (hex: number) => std({ color: 0xffffff, map: labelTexture(hex), roughness: 0.4, side: THREE.DoubleSide }),
   battery: () => std({ color: 0xffffff, map: batteryLabelTexture(), roughness: 0.6 }),
@@ -55,8 +58,8 @@ const M = {
 void ref; void phys;
 
 // ---------- Geometry helpers ----------
-const rbox = (w: number, h: number, d: number, r = 0.05, seg = 4) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
-const lathe = (pts: [number, number][], segs = 64) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), segs);
+const rbox = (w: number, h: number, d: number, r = 0.05, seg = 6) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
+const lathe = (pts: [number, number][], segs = 128) => revolve(filletProfile(pts), Math.max(96, segs));
 const cyl = (rt: number, rb: number, h: number, s = 48, open = false) => new THREE.CylinderGeometry(rt, rb, h, s, 1, open);
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -94,7 +97,7 @@ function slots(kind: ModelKind): Record<string, Slot> {
       main: { ids: ['body', 'can'], photo: true, offset: v(0, -0.35, 0), build: () => group(
         // Body: domed base, straight wall, necked shoulder. Open at the top: the lid is its own part.
         mesh(lathe([[0, -1.08], [0.28, -1.05], [0.4, -1.14], [0.47, -1.16], [0.53, -1.1], [0.56, -0.98], [0.56, 0.84], [0.53, 0.94], [0.47, 1.02], [0.455, 1.06]], 96), M.alu()),
-        mesh(lathe([[0.455, 1.06], [0.445, 1.06], [0.43, 1.0], [0.0, 0.98]], 96), M.aluDark()),
+        mesh(lathe([[0.455, 1.06], [0.445, 1.06], [0.43, 1.0], [0.51, 0.92], [0.548, 0.8], [0.548, -0.96], [0.46, -1.04], [0.28, -1.025], [0, -1.06]], 96), M.aluDark()),
       ) },
       lid: { ids: ['lid'], offset: v(0, 0.55, 0), build: () => group(
         mesh(new THREE.TorusGeometry(0.455, 0.028, 16, 96), M.chrome(), [0, 1.085, 0], [Math.PI / 2, 0, 0]),
@@ -122,7 +125,7 @@ function slots(kind: ModelKind): Record<string, Slot> {
       main: { ids: ['body', 'bottle', 'jug'], photo: true, offset: v(-0.25, -0.15, 0), build: () => {
         const prof: [number, number][] = [[0, -1.55], [0.3, -1.56], [0.42, -1.5], [0.5, -1.42], [0.54, -1.3]];
         for (let y = -1.2; y <= 0.25; y += 0.1) prof.push([0.55 - (Math.round((y + 1.2) * 10) % 3 === 0 ? 0.03 : 0), y]);
-        prof.push([0.53, 0.4], [0.46, 0.65], [0.34, 0.9], [0.22, 1.08], [0.2, 1.15], [0.24, 1.17], [0.24, 1.2], [0.19, 1.2], [0.19, 1.42]);
+        prof.push([0.53, 0.4], [0.46, 0.65], [0.34, 0.9], [0.22, 1.08], [0.2, 1.15], [0.24, 1.17], [0.24, 1.2], [0.19, 1.2], [0.19, 1.42], [0.175, 1.42], [0.175, 1.14], [0.205, 1.06], [0.32, 0.89], [0.44, 0.64], [0.515, 0.39], [0.532, 0.24], [0.532, -1.28], [0.48, -1.39], [0.4, -1.47], [0.29, -1.53], [0, -1.53]);
         return group(mesh(lathe(prof), M.pet()), mesh(lathe([[0, -1.48], [0.5, -1.4], [0.52, -1.2], [0.52, 0.2], [0.45, 0.5], [0, 0.5]]), M.water()));
       } },
       cap: { ids: ['cap', 'pump'], offset: v(0, 0.8, 0), build: () => {
@@ -134,7 +137,7 @@ function slots(kind: ModelKind): Record<string, Slot> {
     };
     case 'jar': return {
       main: { ids: ['jar', 'bottle', 'body'], photo: true, offset: v(0, -0.25, 0), build: () => group(
-        mesh(lathe([[0, -1.0], [0.62, -1.0], [0.72, -0.9], [0.74, -0.7], [0.74, 0.55], [0.66, 0.72], [0.58, 0.76], [0.58, 0.95], [0, 0.95]]), M.glass(0xcfe9de, 0.4)),
+        mesh(lathe([[0, -1.0], [0.62, -1.0], [0.72, -0.9], [0.74, -0.7], [0.74, 0.55], [0.66, 0.72], [0.58, 0.76], [0.58, 0.95], [0.55, 0.97], [0.53, 0.95], [0.53, 0.76], [0.61, 0.69], [0.69, 0.52], [0.69, -0.75], [0.61, -0.91], [0, -0.91]]), M.glass(0xcfe9de, 0.4)),
         mesh(cyl(0.745, 0.745, 0.75, 64, true), M.label(0x6a9a3a), [0, -0.12, 0]),
         mesh(lathe([[0, -0.94], [0.68, -0.94], [0.7, 0.5], [0.55, 0.68], [0, 0.68]]), M.plastic(0x7aa83f, 0.7)),
       ) },
@@ -145,19 +148,19 @@ function slots(kind: ModelKind): Record<string, Slot> {
       } },
     };
     case 'cup': return {
-      main: { ids: ['cup'], offset: v(0, -0.45, 0), build: () => group(
-        mesh(lathe([[0, -1.1], [0.42, -1.1], [0.44, -1.06], [0.64, 0.98], [0.62, 1.0], [0.6, 1.0], [0.4, -1.04], [0, -1.04]], 96), M.cupPaper()),
-        mesh(new THREE.TorusGeometry(0.645, 0.028, 12, 96), M.paper(0xfbf8f1), [0, 1.0, 0], [Math.PI / 2, 0, 0]),
-      ) },
-      sleeve: { ids: ['sleeve'], offset: v(0, 0.25, 0), build: () => group(mesh(lathe([[0.53, 0.1], [0.62, 0.72]].map(([r, y]) => [r + 0.012, y]) as [number, number][], 96), std({ color: 0xffffff, map: kraftTexture(), roughness: 0.9, side: THREE.DoubleSide }))) },
-      lid: { ids: ['lid'], offset: v(0, 0.95, 0), build: () => group(
-        mesh(lathe([[0, 1.2], [0.36, 1.2], [0.4, 1.17], [0.46, 1.17], [0.5, 1.12], [0.62, 1.11], [0.69, 1.06], [0.69, 0.97], [0.655, 0.97], [0.64, 1.03], [0, 1.05]], 96), std({ color: 0x1b1f1e, roughness: 0.35 })),
-        mesh(rbox(0.2, 0.03, 0.07, 0.03), std({ color: 0x0c0e0e, roughness: 0.5 }), [0, 1.205, 0.28]),
-      ) },
+      main: { ids: ['cup'], offset: v(0, -0.55, 0), build: buildCupBody },
+      sleeve: { ids: ['sleeve'], offset: v(0, 0.8, 0), build: buildCupSleeve },
+      lid: { ids: ['lid'], offset: v(0, 0.55, 0), build: buildCupLid },
     };
     case 'box': return {
       main: { ids: ['box', 'rubble'], offset: v(0, -0.2, 0), build: () => {
-        const g = group(mesh(rbox(2.0, 1.2, 1.4, 0.02), M.cardboard()));
+        const g = group(
+          mesh(rbox(2.0, 0.035, 1.4, 0.006), M.cardboard(), [0, -0.5825, 0]),
+          mesh(rbox(2.0, 1.165, 0.035, 0.006), M.cardboard(), [0, 0.0175, -0.6825]),
+          mesh(rbox(2.0, 1.165, 0.035, 0.006), M.cardboard(), [0, 0.0175, 0.6825]),
+          mesh(rbox(0.035, 1.165, 1.33, 0.006), M.cardboard(), [-0.9825, 0.0175, 0]),
+          mesh(rbox(0.035, 1.165, 1.33, 0.006), M.cardboard(), [0.9825, 0.0175, 0]),
+        );
         [[0, 0.6, 0.35, -0.5], [0, 0.6, -0.35, 0.5]].forEach(([x, y, z, rx]) => {
           const flap = mesh(new THREE.BoxGeometry(2.0, 0.01, 0.7), M.cardboard(), [x, y, z]);
           flap.geometry.translate(0, 0, z > 0 ? 0.35 : -0.35); flap.position.set(x, y, z > 0 ? 0.7 : -0.7); flap.rotation.x = rx; g.add(flap);
@@ -168,8 +171,8 @@ function slots(kind: ModelKind): Record<string, Slot> {
     };
     case 'tray': return {
       main: { ids: ['clamshell', 'tray'], offset: v(0, -0.2, 0), build: () => group(
-        mesh(rbox(2.0, 0.5, 1.4, 0.12), M.pet(), [0, -0.25, 0]),
-        mesh(rbox(2.0, 0.45, 1.4, 0.18), M.pet(), [0, 0.25, 0]),
+        mesh(roundedTray(2.0, 1.4, 0.5, 0.15), M.pet(), [0, -0.25, 0]),
+        mesh(roundedTray(2.0, 1.4, 0.45, 0.15), M.pet(), [0, 0.25, 0], [Math.PI, 0, 0]),
         mesh(rbox(1.7, 0.25, 1.1, 0.1), M.plastic(0xe2b86c, 0.8), [0, -0.3, 0]),
       ) },
       label: { ids: ['sticker', 'label'], offset: v(0, 0.7, 0), build: () => group(mesh(rbox(0.7, 0.01, 0.4, 0.004), M.label(0xd8ed83), [0.4, 0.48, 0.2])) },

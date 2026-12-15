@@ -7,9 +7,9 @@ appId: host.exp.Exponent
 - inputText: "laptop"
 - tapOn: "Laptop, common item"
 - extendedWaitUntil:
-    visible: "Breakdown view"
+    visible: "Exploded view"
     timeout: 20000
-- tapOn: "Breakdown view"
+- tapOn: "Exploded view"
 - extendedWaitUntil:
     visible: "Select part 3.*"
     timeout: 40000

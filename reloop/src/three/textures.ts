@@ -16,8 +16,9 @@ function make(w: number, h: number, px: (x: number, y: number) => [number, numbe
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearFilter;
-  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
   t.needsUpdate = true;
   return t;
 }
@@ -90,10 +91,10 @@ export const labelTexture = (hex: number) => once(`label${hex}`, () => make(256,
 }));
 
 /** Soft round shadow for under the model. */
-export const shadowTexture = () => once('shadow', () => make(64, 64, (x, y) => {
-  const d = Math.hypot(x - 31.5, y - 31.5) / 32;
-  const a = Math.max(0, 1 - d) ** 2.2 * 140;
-  return [28, 48, 40, a];
+export const shadowTexture = () => once('shadow-v2', () => make(256, 256, (x, y) => {
+  const d = Math.hypot(x - 127.5, y - 127.5) / 128;
+  const a = (Math.exp(-d * d * 5) * 0.20 + Math.exp(-d * d * 30) * 0.40) * (1 - THREE.MathUtils.smoothstep(d, 0.8, 1));
+  return [24, 23, 21, a * 255];
 }, false));
 
 /**
@@ -152,12 +153,33 @@ export const keyTexture = () => once('key', () => make(32, 32, (x, y) => {
   return mark ? [190, 196, 194] : [30 + hash(x, y) * 4, 34, 33];
 }));
 
-/** Kraft corrugated sleeve. */
-export const kraftTexture = () => once('kraft', () => make(128, 64, (x, y) => {
-  const rib = Math.sin(x * 0.9) * 10;
-  const n = hash(x, y) * 14;
-  return [176 + rib + n, 128 + rib * 0.8 + n, 82 + rib * 0.6 + n];
+/** Uncoated kraft: small fibre variation, no painted-on dark stripes. */
+export const kraftTexture = () => once('kraft-v2', () => make(512, 256, (x, y) => {
+  const grain = (hash(x, y) - 0.5) * 7;
+  const fibre = (hash(Math.floor(x / 2), Math.floor(y / 7)) - 0.5) * 3;
+  return [190 + grain + fibre, 153 + grain * 0.8 + fibre, 108 + grain * 0.65 + fibre];
 }));
+
+export const paperFiberTexture = () => once('paper-fibre', () => make(512, 256, (x, y) => {
+  const n = (hash(x, y) - 0.5) * 4 + (hash(Math.floor(x / 2), Math.floor(y / 5)) - 0.5) * 2;
+  return [242 + n, 237 + n, 224 + n];
+}));
+
+/** Data maps are linear. Fine grain changes the normal, not the paper's silhouette. */
+export const paperBumpTexture = () => once('paper-bump', () => make(256, 256, (x, y) => {
+  const n = 125 + (hash(x, y) - 0.5) * 34 + (hash(Math.floor(x / 2), Math.floor(y / 5)) - 0.5) * 12;
+  return [n, n, n];
+}, false));
+
+export const moldedPlasticBumpTexture = () => once('plastic-grain', () => make(256, 256, (x, y) => {
+  const n = 128 + (hash(x, y) - 0.5) * 16;
+  return [n, n, n];
+}, false));
+
+export const brushedRoughnessTexture = () => once('metal-roughness', () => make(256, 256, (x, y) => {
+  const n = 204 + (hash(0, y) - 0.5) * 24 + (hash(x, y) - 0.5) * 6;
+  return [n, n, n];
+}, false));
 
 /** Paper cup print: white with a muted recycling mark. */
 export const cupPrintTexture = () => once('cupPrint', () => make(256, 128, (x, y) => {

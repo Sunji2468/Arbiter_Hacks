@@ -1,0 +1,30 @@
+# Geometry/material regression: fully rendered assembled cup, every exploded part, and reassembly.
+appId: host.exp.Exponent
+---
+- runFlow: _open.yaml
+- tapOn: "Home"
+- tapOn: "Search items"
+- inputText: "paper cup"
+- tapOn: "Paper cup, common item"
+- extendedWaitUntil:
+    visible:
+      id: "product-3d-ready"
+    timeout: 40000
+- assertNotVisible: "Retry 3D view"
+- takeScreenshot: cup_assembled
+- tapOn: "Exploded view"
+- extendedWaitUntil:
+    visible: "Select part 3.*"
+    timeout: 30000
+- takeScreenshot: cup_exploded
+- tapOn: "Select part 3.*"
+- assertVisible: "Cardboard sleeve.*Expand parts and materials"
+- tapOn: "Select part 2.*"
+- assertVisible: "Lid.*Expand parts and materials"
+- tapOn: "Select part 1.*"
+- assertVisible: "Cup body.*Expand parts and materials"
+- tapOn: "Product view"
+- tapOn: "Reset view"
+- assertVisible: "View materials"
+- assertNotVisible: "Retry 3D view"
+- takeScreenshot: cup_reassembled

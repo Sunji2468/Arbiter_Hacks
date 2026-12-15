@@ -10,7 +10,7 @@ appId: host.exp.Exponent
     timeout: 20000
 - tapOn: "Pepsi 330ml Can.*"
 - extendedWaitUntil:
-    visible: "Breakdown view"
+    visible: "Exploded view"
     timeout: 20000
 - tapOn: ".*Expand parts and materials"
 - scrollUntilVisible:

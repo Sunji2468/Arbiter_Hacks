@@ -15,10 +15,10 @@ appId: host.exp.Exponent
 - assertVisible: "Confirm the item"
 - tapOn: "Plastic drink bottle"
 - extendedWaitUntil:
-    visible: "Breakdown view"
+    visible: "Exploded view"
     timeout: 20000
 # 3D viewer: switch to exploded, select a part by its marker
-- tapOn: "Breakdown view"
+- tapOn: "Exploded view"
 - extendedWaitUntil:
     visible: "Select part 3.*"
     timeout: 30000

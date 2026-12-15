@@ -7,8 +7,9 @@ appId: host.exp.Exponent
 - inputText: "laptop"
 - tapOn: "Laptop, common item"
 - extendedWaitUntil:
-    visible: "How to recycle"
+    visible: "View materials"
     timeout: 20000
+- tapOn: "View materials"
 - tapOn: "How to recycle"
 - assertVisible: "Drop off at a full-service center"
 - scrollUntilVisible:

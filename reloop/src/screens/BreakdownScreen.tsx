@@ -51,12 +51,14 @@ export default function BreakdownScreen() {
   const [focused, setFocused] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
   const [glFailed, setGlFailed] = useState(false);
+  const [viewerAttempt, setViewerAttempt] = useState(0);
   const [legend, setLegend] = useState(false);
   const [open, setOpen] = useState(false);
   const sheet = useRef(new Animated.Value(0)).current;
   useEffect(() => { if (p) markViewed(p.id); }, [p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const COLLAPSED = 150 + insets.bottom;
+  const showParts = exploded && !focused;
+  const COLLAPSED = (showParts ? 150 + Math.min(p?.components.length ?? 0, 3) * 38 : 150) + insets.bottom;
   const EXPANDED = Math.round(screenH * 0.66);
   useEffect(() => {
     Animated.timing(sheet, { toValue: open ? 1 : 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
@@ -104,18 +106,20 @@ export default function BreakdownScreen() {
           <Pressable onPress={() => nav.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Go back" style={{ paddingTop: 6 }}>
             <Ionicons name="arrow-back" size={24} color={colors.ink} />
           </Pressable>
-          <View style={{ flex: 1 }}>
-            <T weight="extrabold" style={{ fontSize: 26, lineHeight: 31 }} numberOfLines={2} accessibilityRole="header">{p.name}</T>
-            <T style={{ color: colors.muted, fontSize: 13 }} numberOfLines={1}>{subtitle ? `${subtitle} · ` : ''}Illustrative 3D model</T>
-          </View>
+          <T weight="extrabold" style={{ flex: 1, textAlign: 'center', fontSize: 32, color: colors.forest, letterSpacing: -1.5 }}>ReLoop</T>
           <Pressable onPress={() => togglePassport(p.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from library' : 'Save to library'} style={{ paddingTop: 6 }}>
             <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={24} color={colors.forest} />
           </Pressable>
         </View>
 
-        <View style={{ flexDirection: 'row', backgroundColor: colors.white, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, padding: 3, marginTop: 12 }} accessibilityRole="tablist">
-          {([['Product', false], ['Breakdown', true]] as const).map(([label, ex]) => (
-            <Pressable key={label} onPress={() => setExploded(ex)} accessibilityRole="tab" accessibilityLabel={`${label} view`} accessibilityState={{ selected: exploded === ex }}
+        <View style={{ marginTop: 14, gap: 3 }}>
+          <T weight="extrabold" style={{ fontSize: 28, lineHeight: 34 }} numberOfLines={2} accessibilityRole="header">{p.name}</T>
+          <T style={{ color: colors.muted, fontSize: 13 }} numberOfLines={1}>{subtitle ? `${subtitle} · ` : ''}{glFailed ? 'Illustrative parts diagram' : 'Illustrative 3D model'}</T>
+        </View>
+
+        <View style={{ flexDirection: 'row', backgroundColor: colors.ivory, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, padding: 3, marginTop: 12 }} accessibilityRole="tablist">
+          {([['Product', false], ['Exploded', true]] as const).map(([label, ex]) => (
+            <Pressable key={label} onPress={() => { setExploded(ex); setFocused(false); setOpen(false); }} accessibilityRole="tab" accessibilityLabel={`${label} view`} accessibilityState={{ selected: exploded === ex }}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill, backgroundColor: exploded === ex ? colors.forest : 'transparent' }}>
               <T weight="bold" style={{ fontSize: 14, color: exploded === ex ? colors.white : colors.ink }}>{label}</T>
             </Pressable>
@@ -126,11 +130,15 @@ export default function BreakdownScreen() {
       {/* Viewport fills the space between the header and the collapsed sheet. */}
       <View style={{ flex: 1, marginBottom: COLLAPSED - 18 }}>
         {!glFailed ? (
-          <Product3D ref={viewer} key={p.id} kind={kind} components={p.components} selectedId={comp.id} focused={focused} onSelect={pick}
+          <Product3D ref={viewer} key={`${p.id}-${viewerAttempt}`} kind={kind} components={p.components} selectedId={comp.id} focused={focused} onSelect={pick}
             exploded={exploded} autoRotate={autoRotate} photo={wrapPhoto ? photoSource(p) : null} onError={() => setGlFailed(true)} />
         ) : (
-          <View style={{ flex: 1, justifyContent: 'center' }}>
+          <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>
+            <T style={{ textAlign: 'center', color: colors.muted, fontSize: 12 }}>3D is unavailable. You can still explore the parts below.</T>
             <ExplodedView components={p.components} exploded={exploded} selectedId={comp.id} onSelect={pick} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Retry 3D view" onPress={() => { setViewerAttempt((v) => v + 1); setGlFailed(false); }}>
+              <T weight="bold" style={{ textAlign: 'center', color: colors.forest }}>Retry 3D view</T>
+            </Pressable>
           </View>
         )}
         {!glFailed && (
@@ -163,10 +171,10 @@ export default function BreakdownScreen() {
             <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 10 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View style={{ flex: 1 }}>
-                <T weight="extrabold" style={{ fontSize: 18 }} numberOfLines={1}>{!open && focused ? comp.name : 'Parts and materials'}</T>
-                {!open && (
+                <T weight="extrabold" style={{ fontSize: 18 }} numberOfLines={1}>{focused ? comp.name : exploded || open ? 'Parts and materials' : p.name}</T>
+                {!open && !showParts && (
                   <T style={{ color: colors.muted, fontSize: 13 }} numberOfLines={1}>
-                    {focused ? `${materialShort(comp)} · ${evidenceLabel(comp.evidence)} · ${disposalShort(p, comp, resolved.region)}` : `${p.components.length} ${p.components.length === 1 ? 'part' : 'parts'} · tap to see materials and disposal`}
+                    {focused ? `${materialShort(comp)} · ${evidenceLabel(comp.evidence)} · ${disposalShort(p, comp, resolved.region)}` : p.components.map((c) => c.name).join(', ')}
                   </T>
                 )}
               </View>
@@ -174,6 +182,23 @@ export default function BreakdownScreen() {
             </View>
           </Pressable>
         </View>
+
+        {!open && showParts && (
+          <View style={{ paddingHorizontal: 20 }}>
+            {p.components.slice(0, 3).map((c, i) => (
+              <Pressable key={c.id} onPress={() => pick(c.id)} accessibilityRole="button"
+                accessibilityLabel={`Select ${c.name}, ${materialShort(c)}`}
+                style={{ height: 38, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: colors.lime, alignItems: 'center', justifyContent: 'center' }}>
+                  <T weight="bold" style={{ fontSize: 13 }}>{i + 1}</T>
+                </View>
+                <T weight="semibold" style={{ flex: 1, fontSize: 13 }} numberOfLines={1}>{c.name} · {materialShort(c)}</T>
+                <Ionicons name="chevron-forward" size={16} color={colors.ink} />
+              </Pressable>
+            ))}
+            {p.components.length > 3 && <T style={{ color: colors.muted, fontSize: 11 }}>Expand to see all {p.components.length} parts</T>}
+          </View>
+        )}
 
         {open && (
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, gap: 12 }}>
@@ -270,7 +295,10 @@ export default function BreakdownScreen() {
         )}
 
         <View style={{ paddingHorizontal: 20, paddingTop: open ? 8 : 10, paddingBottom: insets.bottom + 10, marginTop: open ? 0 : 'auto' }}>
-          <Button label="How to recycle" icon="arrow-forward" onPress={() => nav.navigate('Guide', { productId: p.id })} />
+          <Button label={!exploded && !open && !focused ? "View materials" : "How to recycle"} icon="arrow-forward" onPress={() => {
+            if (!exploded && !open && !focused) setExploded(true);
+            else nav.navigate('Guide', { productId: p.id });
+          }} />
         </View>
       </Animated.View>
     </View>
