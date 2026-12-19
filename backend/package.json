@@ -1,0 +1,15 @@
+{
+  "name": "reloop-photo-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "db:init": "node --env-file-if-exists=.env db/init.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "sharp": "0.34.5"
+  }
+}
