@@ -4,7 +4,6 @@ Scan it. Separate it. Give it another life. An Expo (React Native) app that brea
 
 ## Run
 
-For setup without terminal commands, [copy the coding agent prompt](../README.md#run-reloop-with-a-coding-agent).
 
     npm install
     cp .env.example .env     # optional for local overrides and API keys

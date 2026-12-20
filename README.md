@@ -28,11 +28,15 @@ Where an item goes is decided only by a **rules engine** working from verified l
 
 If a material is only an estimate, or no verified rule exists for your area, the app asks you to check the label or your local program instead of guessing. 3D models are generic illustrations of typical parts, not manufacturer models, and the app says so.
 
-## Run ReLoop with a coding agent
+## Run it yourself
 
-Install Expo Go on your phone and connect it to the same Wi-Fi as your computer. Paste this prompt into a coding agent that can run commands on your computer.
+To test on a phone, install Expo Go and connect the phone to the same Wi-Fi as your computer.
 
-> Run ReLoop from https://github.com/Sunji2468/Arbiter_Hacks on my computer. Use the existing checkout or clone it if needed. Follow the root README, use the deployed AWS backend, and keep Expo running. Show me the QR code and Expo link for my phone. Handle setup and troubleshooting for me.
+    cd reloop
+    npm ci
+    npx expo start --go --lan      # then scan the QR code in Expo Go
+
+Use Node 22.13+ on the 22.x line, or 24.3+ on the 24.x line. No `.env` file is needed. To use a different backend, copy `reloop/.env.example` to `reloop/.env` and set `EXPO_PUBLIC_API_BASE_URL`. A blank value uses the deployed AWS API.
 
 Scan the QR code with the iPhone Camera app, or with the scanner in Expo Go on Android. Keep the computer awake while testing. To try the sorting guide without uploading a photo, tap **Scan an item → Enter manually → Plastic drink bottle**.
 
@@ -47,14 +51,6 @@ Current Expo Go on a **physical iPhone** only opens a development project when E
 If you cannot sign in, use the iOS Simulator (below) or an Android phone.
 
 Photo recognition sends selected images to the deployed AWS service.
-
-## Run it yourself
-
-    cd reloop
-    npm ci
-    npx expo start --go --lan      # then scan the QR code in Expo Go
-
-Use Node 22.13+ on the 22.x line, or 24.3+ on the 24.x line. No `.env` file is needed. To use a different backend, copy `reloop/.env.example` to `reloop/.env` and set `EXPO_PUBLIC_API_BASE_URL`. A blank value uses the deployed AWS API.
 
 ### iOS Simulator
 
