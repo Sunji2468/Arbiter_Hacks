@@ -1,0 +1,16 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model RecognitionProduct {
+  id     String  @id
+  name   String
+  active Boolean @default(true)
+
+  // Migration SQL enforces unique names only for active products.
+  @@map("recognition_products")
+}

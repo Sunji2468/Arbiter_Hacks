@@ -4,12 +4,18 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "db:init": "node --env-file-if-exists=.env db/init.mjs"
+    "db:init": "prisma generate && prisma migrate deploy && npm run db:sync",
+    "db:sync": "node --env-file-if-exists=.env db/init.mjs",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "sharp": "0.34.5"
   }
 }

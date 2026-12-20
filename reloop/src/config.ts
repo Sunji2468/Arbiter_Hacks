@@ -1,7 +1,8 @@
-// Keys are read from .env (see .env.example). Every integration degrades to local sample data when its key is empty.
+const defaultApiBaseUrl = 'https://kicpavssuawk7tref5x6ss4zvq0vihmw.lambda-url.us-east-2.on.aws';
+
 export const config = {
   googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '',
-  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? '',
+  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, '') || defaultApiBaseUrl,
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
 };

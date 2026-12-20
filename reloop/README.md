@@ -4,12 +4,14 @@ Scan it. Separate it. Give it another life. An Expo (React Native) app that brea
 
 ## Run
 
+For setup without terminal commands, [copy the coding agent prompt](../README.md#run-reloop-with-a-coding-agent).
+
     npm install
-    cp .env.example .env     # optional; every paid service is off without a key
+    cp .env.example .env     # optional for local overrides and API keys
     npx expo start           # press i for the iOS simulator, or scan the QR code with Expo Go
     npm test                 # unit tests (planner, rules, Open Food Facts client)
 
-Requires Node 22.13 or newer.
+Use Node 22.x (22.13+) or 24.x (24.3+).
 
 ## Status
 
@@ -22,7 +24,6 @@ Working (tested on the iOS 26.5 simulator):
 Not yet verified:
 - Live camera barcode scanning and camera capture (the simulator has no camera; needs a physical iPhone)
 - Road distances: routes are labelled "Estimated" until `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` is set
-- Photo recognition: needs your own backend at `EXPO_PUBLIC_API_BASE_URL` (`POST /identify`)
 - Compost notifications run in Expo Go with limitations; a development build is recommended
 
 ## Data sources
@@ -37,7 +38,9 @@ Not yet verified:
 
 Recycling answers come only from the verified rules engine (`src/engine/rules.ts`). Product databases and AI estimates identify materials; they never decide whether something is accepted.
 
-## API keys
+## Backend and API keys
+
+Photo recognition sends images to the deployed ReLoop AWS API by default. No local backend or `.env` file is needed. To use a development server, set `EXPO_PUBLIC_API_BASE_URL` in `.env` to its device-accessible URL and restart Expo. A blank value uses AWS.
 
 Put keys in `.env` (git-ignored). `EXPO_PUBLIC_*` values are bundled into the app, so restrict them by bundle ID in the provider's console.
 
