@@ -32,7 +32,7 @@ If a material is only an estimate, or no verified rule exists for your area, the
 
 Install Expo Go on your phone and connect it to the same Wi-Fi as your computer. Paste this prompt into a coding agent that can run commands on your computer.
 
-> Run ReLoop from https://github.com/Sunji2468/Arbiter_Hacks on my computer. Use the existing checkout or clone it if needed. Follow the root README's agent instructions, use the deployed AWS backend, and keep Expo running. Show me the QR code and Expo link for my phone. Handle setup and troubleshooting for me.
+> Run ReLoop from https://github.com/Sunji2468/Arbiter_Hacks on my computer. Use the existing checkout or clone it if needed. Follow the root README, use the deployed AWS backend, and keep Expo running. Show me the QR code and Expo link for my phone. Handle setup and troubleshooting for me.
 
 Scan the QR code with the iPhone Camera app, or with the scanner in Expo Go on Android. Keep the computer awake while testing. To try the sorting guide without uploading a photo, tap **Scan an item → Enter manually → Plastic drink bottle**.
 
@@ -45,16 +45,6 @@ Current Expo Go on a **physical iPhone** only opens a development project when E
 3. Press **Try Again** in Expo Go. The server picks up the login without a restart.
 
 If you cannot sign in, use the iOS Simulator (below) or an Android phone.
-
-### Agent instructions
-
-1. Use the repository on the tester's computer. A remote workspace may be unreachable from their phone. Preserve existing work and use the [mobile app directory](reloop/) for all commands below.
-2. Check Node and npm. Prefer Node 22.13 or later in the 22.x line, or 24.3 or later in the 24.x line. Use an installed version manager if needed. On a fresh checkout run `npm ci` using the mobile lockfile.
-3. Use the AWS API configured in [src/config.ts](reloop/src/config.ts). No credentials, database setup, or local backend are needed. Leave existing environment files alone. If a local URL overrides the default, set `EXPO_PUBLIC_API_BASE_URL` to an empty string for the Expo process only.
-4. Start `npx expo start --go --lan` in a persistent terminal. Wait for Metro to be ready. If Expo does not print a QR code (for example, when no interactive terminal is attached), build the link `exp://<LAN-IP>:8081` yourself and generate a QR code for it. Show both, and keep the process running after replying.
-5. Browsers cannot open `exp://` links. They must be opened from Expo Go (scan the QR code, or use **Enter URL manually**).
-6. If Expo Go reports a sign-in error on an iPhone, explain the requirement above. You may start `npx expo login` so the browser sign-in opens, but the user must complete it themselves. Never ask for or type their password, and never suggest deleting an account. If they cannot sign in, offer the iOS Simulator or an Android phone.
-7. If the phone cannot connect, check Wi-Fi, local network permissions and firewall access. Ask before exposing the dev server through a tunnel. If approved, restart with `npx expo start --go --tunnel` and share the new QR code and link.
 
 Photo recognition sends selected images to the deployed AWS service.
 
